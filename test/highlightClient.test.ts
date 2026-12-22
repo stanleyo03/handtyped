@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
+import { syntaxLanguage } from '../src/core/highlight.ts';
+import { KINDS } from '../src/core/kinds.ts';
 import { HighlightClient } from '../src/highlightClient.ts';
 
 // `npm test` builds this first.
@@ -51,4 +53,12 @@ test('work that takes too long is given up', async (t) => {
   const client = new HighlightClient(WORKER, 1);
   t.after(() => client.dispose());
   await assert.rejects(client.highlight(source('const a = 1;\n'.repeat(4000)), 'a.ts', 'dark-plus'), /too long/);
+});
+
+test('the built highlighter colours every kind of code', async (t) => {
+  const client = new HighlightClient(WORKER);
+  t.after(() => client.dispose());
+  const files = KINDS.flatMap(({ patterns }) => patterns.map((p) => p.replace('*', 'a'))).filter((file) => syntaxLanguage(file));
+  assert.ok(files.includes('a.cpp'));
+  for (const file of files) assert.ok(await client.highlight(source('"a" 1\n'), file, 'dark-plus'), file);
 });

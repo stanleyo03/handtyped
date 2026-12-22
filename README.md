@@ -49,6 +49,12 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 | `handtyped.claudePath` | `claude` | Claude Code program used for comments, questions and explanations |
 | `handtyped.explainModel` | `haiku` | Model used for comments, questions and explanations |
 
+## Privacy
+
+- Handtyped has no telemetry. Your typing history stays on your computer.
+- Comments, quick checks and explanations send the change you are typing to Claude, through your own Claude Code login. Set `handtyped.comments` to `none` and `handtyped.quickCheck` to `false` to send nothing unless you press **Explain this**.
+- Claude Code reaches the extension through a small server that only your own computer can connect to.
+
 ## Limits
 
 - Claude is told to change code only with its edit tools, and shell commands that write code into the project are blocked. Handtyped recognises them by reading the command, so an unusual one, such as a script that changes files it does not name, can still get through.
@@ -69,6 +75,6 @@ Press F5 in VS Code to try the extension in a new window.
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). The open-source software it includes is listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
 Handtyped is an independent project, not affiliated with or endorsed by Anthropic.
