@@ -1,12 +1,16 @@
 // Run by Claude Code when a session starts, and before each file edit or shell command. Asks the VS Code window that has the
-// project open, and waits until the change has been typed. Anything unexpected blocks the edit.
+// project open, and waits until the change has been typed. Anything unexpected blocks the edit, unless the extension has been
+// uninstalled.
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { removeHook } from '../core/hookConfig.ts';
 import { contains } from '../core/paths.ts';
 import type { Decision } from '../core/queue.ts';
 import { isIncidental, type ShellTool, writtenFiles } from '../core/shell.ts';
+import { isInstalled } from './installed.ts';
 
 type Instance = { port: number; token: string; folders: string[] };
 
@@ -86,17 +90,32 @@ async function decide(): Promise<Decision> {
     tool_name?: string;
     tool_input: { file_path?: unknown; command?: unknown };
   };
+  const project = process.env.CLAUDE_PROJECT_DIR ?? input.cwd;
   if (input.hook_event_name === 'SessionStart') {
+    if (uninstalled(project)) return { type: 'pass' };
     const output = { hookEventName: 'SessionStart', additionalContext: GUIDANCE };
     process.stdout.write(JSON.stringify({ hookSpecificOutput: output }));
     return { type: 'pass' };
   }
-  const project = process.env.CLAUDE_PROJECT_DIR ?? input.cwd;
   if (input.tool_name === 'Bash' || input.tool_name === 'PowerShell') return decideShell(input.tool_name, input, project, body);
   if (typeof input.tool_input.file_path !== 'string') throw new Error('no file_path in the hook input');
   const file = path.resolve(input.cwd, input.tool_input.file_path);
 
-  return (await askAll(file, body)) ?? (contains(project, file) ? OFFLINE : { type: 'pass' });
+  return (await askAll(file, body)) ?? (contains(project, file) ? offline(project) : { type: 'pass' });
+}
+
+const offline = (project: string): Decision => (uninstalled(project) ? { type: 'pass' } : OFFLINE);
+
+/** Uninstalling cannot clean up the projects TypeCode was enabled in, so each one is cleaned up when it is next used. */
+function uninstalled(project: string): boolean {
+  if (isInstalled(path.dirname(fileURLToPath(import.meta.url)))) return false;
+  const settings = path.join(project, '.claude', 'settings.local.json');
+  try {
+    fs.writeFileSync(settings, removeHook(fs.readFileSync(settings, 'utf8')));
+  } catch {
+    // Only tidying up: the edit goes ahead either way.
+  }
+  return true;
 }
 
 async function askAll(file: string, body: string): Promise<Decision | null> {
@@ -119,7 +138,7 @@ async function decideShell(
   const written = writtenFiles(tool, command, input.cwd).find(
     (file) => contains(project, file) && !isIncidental(path.relative(project, file)),
   );
-  return written === undefined ? { type: 'pass' } : ((await askAll(written, body)) ?? OFFLINE);
+  return written === undefined ? { type: 'pass' } : ((await askAll(written, body)) ?? offline(project));
 }
 
 try {

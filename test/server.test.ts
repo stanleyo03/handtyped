@@ -6,6 +6,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { addHook, hasHook } from '../src/core/hookConfig.ts';
 import type { Decision } from '../src/core/queue.ts';
 import { startServer } from '../src/server.ts';
 
@@ -28,8 +29,8 @@ async function serve(t: TestContext, s: ReturnType<typeof setup>, handle: (raw: 
   return { ...server, token, file };
 }
 
-function hook(s: ReturnType<typeof setup>, stdin: string) {
-  const child = spawn(process.execPath, [HOOK], {
+function hook(s: ReturnType<typeof setup>, stdin: string, script = HOOK) {
+  const child = spawn(process.execPath, [script], {
     env: { ...process.env, HOME: s.home, USERPROFILE: s.home, CLAUDE_PROJECT_DIR: s.project },
   });
   let out = '';
@@ -183,4 +184,78 @@ test('hook tells Claude how to change code when a session starts', async (t) => 
   const { output } = await hook(s, JSON.stringify({ session_id: 's', cwd: s.project, hook_event_name: 'SessionStart' })).done;
   assert.equal(output?.hookEventName, 'SessionStart');
   assert.match(output?.additionalContext ?? '', /Write or Edit/);
+});
+
+const BUILT_HOOK = path.resolve('dist/typecode-hook.mjs');
+const EXTENSION_ID = 'typecode.typecode';
+
+/** The hook as it is set up in a project, with the extension installed in its own folder. */
+function installed(t: TestContext) {
+  const s = setup(t);
+  const extensions = path.join(s.home, 'extensions');
+  const addVersion = (version: string) => {
+    const folder = path.join(extensions, `${EXTENSION_ID}-${version}`);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'package.json'), '{}');
+    return folder;
+  };
+  const folder = addVersion('0.1.0');
+  const script = path.join(s.home, 'typecode-hook.mjs');
+  fs.copyFileSync(BUILT_HOOK, script);
+  fs.writeFileSync(path.join(s.home, 'installed.json'), JSON.stringify({ id: EXTENSION_ID, folder }));
+  const settings = path.join(s.project, '.claude', 'settings.local.json');
+  fs.mkdirSync(path.dirname(settings));
+  fs.writeFileSync(settings, addHook('{"model":"opus"}', script));
+  const markRemoved = (...versions: string[]) =>
+    fs.writeFileSync(
+      path.join(extensions, '.obsolete'),
+      JSON.stringify(Object.fromEntries(versions.map((v) => [`${EXTENSION_ID}-${v}`, true]))),
+    );
+  const edit = () => hook(s, input(path.join(s.project, 'a.ts')), script).done;
+  return { ...s, folder, script, settings, addVersion, markRemoved, edit };
+}
+
+test('hook still blocks while the extension is installed and VS Code is closed', async (t) => {
+  const s = installed(t);
+  assert.match((await s.edit()).output!.permissionDecisionReason!, OFFLINE);
+  assert.ok(hasHook(fs.readFileSync(s.settings, 'utf8')));
+});
+
+test('hook steps aside and removes itself once the extension is uninstalled', async (t) => {
+  const s = installed(t);
+  fs.rmSync(s.folder, { recursive: true });
+  assert.deepEqual(await s.edit(), { code: 0, output: null });
+  assert.deepEqual(JSON.parse(fs.readFileSync(s.settings, 'utf8')), { model: 'opus' });
+});
+
+test('an extension VS Code has marked for removal counts as uninstalled', async (t) => {
+  const s = installed(t);
+  s.markRemoved('0.1.0');
+  assert.deepEqual(await s.edit(), { code: 0, output: null });
+});
+
+test('updating the extension is not mistaken for uninstalling it', async (t) => {
+  const s = installed(t);
+  s.addVersion('0.2.0');
+  s.markRemoved('0.1.0');
+  assert.match((await s.edit()).output!.permissionDecisionReason!, OFFLINE);
+  fs.rmSync(s.folder, { recursive: true });
+  assert.match((await s.edit()).output!.permissionDecisionReason!, OFFLINE);
+});
+
+test('after uninstalling, edits work even if the settings cannot be cleaned up', async (t) => {
+  const s = installed(t);
+  fs.rmSync(s.folder, { recursive: true });
+  fs.writeFileSync(s.settings, '{ broken');
+  assert.deepEqual(await s.edit(), { code: 0, output: null });
+  assert.equal(fs.readFileSync(s.settings, 'utf8'), '{ broken');
+});
+
+test('after uninstalling, shell commands work and sessions start without instructions', async (t) => {
+  const s = installed(t);
+  fs.rmSync(s.folder, { recursive: true });
+  const shell = JSON.stringify({ cwd: s.project, tool_name: 'Bash', tool_input: { command: 'echo x > a.ts' } });
+  const start = JSON.stringify({ cwd: s.project, hook_event_name: 'SessionStart' });
+  assert.deepEqual(await hook(s, shell, s.script).done, { code: 0, output: null });
+  assert.deepEqual(await hook(s, start, s.script).done, { code: 0, output: null });
 });

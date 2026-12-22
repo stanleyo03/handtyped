@@ -12,6 +12,7 @@ import { ChangeQueue } from './core/queue.ts';
 import { Snooze } from './core/snooze.ts';
 import { THEME_SETTINGS } from './editorTheme.ts';
 import { History } from './history.ts';
+import { INSTALLED_FILE, type Installed } from './hook/installed.ts';
 import { TypingPanel } from './panel.ts';
 import { ProgressPanel } from './progressPanel.ts';
 import { type Server, startServer } from './server.ts';
@@ -133,6 +134,8 @@ async function copyHook(context: vscode.ExtensionContext): Promise<string> {
   const target = path.join(context.globalStorageUri.fsPath, HOOK_FILE);
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.copyFile(path.join(context.extensionPath, 'dist', HOOK_FILE), target);
+  const installed: Installed = { id: context.extension.id, folder: context.extensionPath };
+  await fs.writeFile(path.join(path.dirname(target), INSTALLED_FILE), JSON.stringify(installed));
   return target;
 }
 

@@ -1,5 +1,7 @@
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import type { Change } from './types.ts';
 
 const NEARBY_LINES = 25;
@@ -40,30 +42,73 @@ export function askClaude(prompt: string, o: RunOptions & { command: string; mod
   return run(o.command, claudeArgs(o.model), prompt, o);
 }
 
+/** The .cmd file behind a command, if that is what it is. npm installs programs this way on Windows. */
+function windowsScript(command: string): string | null {
+  if (process.platform !== 'win32') return null;
+  if (/\.(cmd|bat)$/i.test(command)) return command;
+  if (path.extname(command).toLowerCase() === '.exe') return null;
+  const folders = /[\\/]/.test(command) ? [''] : (process.env.PATH ?? '').split(';').filter(Boolean);
+  for (const folder of folders) {
+    const base = path.join(folder, command);
+    if (existsSync(`${base}.exe`)) return null;
+    const script = [`${base}.cmd`, `${base}.bat`].find((file) => existsSync(file));
+    if (script) return script;
+  }
+  return null;
+}
+
+/** Node cannot start .cmd files itself. Inside quotes, only these characters still mean something to cmd.exe. */
+function startScript(script: string, args: string[]): ChildProcess {
+  const parts = [script, ...args];
+  if (parts.some((part) => /["%\r\n]/.test(part))) {
+    throw new Error('The Claude Code path and model cannot contain quotation marks or percent signs.');
+  }
+  const line = parts.map((part) => `"${part}"`).join(' ');
+  return spawn(process.env.ComSpec ?? 'cmd.exe', ['/d', '/v:off', '/s', '/c', `"${line}"`], {
+    cwd: os.tmpdir(), windowsHide: true, windowsVerbatimArguments: true,
+  });
+}
+
 export function run(command: string, args: string[], stdin: string, { signal, timeoutMs }: RunOptions): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: os.tmpdir(), signal, windowsHide: true });
+    signal.throwIfAborted();
+    const script = windowsScript(command);
+    const child = script ? startScript(script, args) : spawn(command, args, { cwd: os.tmpdir(), windowsHide: true });
+    // Ending cmd.exe alone would leave the program it started running.
+    const stop = () => {
+      if (script && child.pid) spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }).on('error', () => child.kill());
+      else child.kill();
+    };
     let out = '';
     let err = '';
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill();
+      stop();
     }, timeoutMs);
-    child.stdout.setEncoding('utf8').on('data', (d) => (out += d));
-    child.stderr.setEncoding('utf8').on('data', (d) => (err += d));
-    child.on('error', (error) => {
+    const cancel = () => {
       clearTimeout(timer);
-      if (error.name === 'AbortError') return reject(error);
+      stop();
+      reject(signal.reason as Error);
+    };
+    signal.addEventListener('abort', cancel, { once: true });
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+    };
+    child.stdout!.setEncoding('utf8').on('data', (d) => (out += d));
+    child.stderr!.setEncoding('utf8').on('data', (d) => (err += d));
+    child.on('error', () => {
+      finish();
       reject(new Error(`Could not start "${command}". Set typecode.claudePath to the full path of Claude Code.`));
     });
     child.on('close', (code) => {
-      clearTimeout(timer);
+      finish();
       if (timedOut) return reject(new Error('Claude took too long to answer. Try again.'));
       if (code !== 0) return reject(new Error(`Claude could not answer: ${(err.trim() || out.trim()).slice(0, 300)}`));
       resolve(out.trim());
     });
-    child.stdin.on('error', () => {}); // The program may exit without reading; `close` reports why.
-    child.stdin.end(stdin);
+    child.stdin!.on('error', () => {}); // The program may exit without reading; `close` reports why.
+    child.stdin!.end(stdin);
   });
 }

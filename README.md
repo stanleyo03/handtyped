@@ -12,7 +12,7 @@ You need VS Code 1.100 or later, Claude Code 2.1.295 or later, and [Node.js](htt
 2. Run **TypeCode: Enable for This Workspace** from the Command Palette.
 3. Ask Claude Code for a change, in any terminal.
 
-Enabling adds hooks to `.claude/settings.local.json`. That file holds a path from your computer, so keep it out of version control. **TypeCode: Disable for This Workspace** removes them again. Disable it in each project before uninstalling the extension, or edits there will stay blocked.
+Enabling adds hooks to `.claude/settings.local.json`. That file holds a path from your computer, so keep it out of version control. **TypeCode: Disable for This Workspace** removes them again. If you uninstall the extension without doing that, each project cleans itself up the next time Claude Code is used there.
 
 ## Typing a change
 
@@ -64,3 +64,7 @@ node test/harness.ts      # the typing tab in a browser, without VS Code
 ```
 
 Press F5 in VS Code to try the extension in a new window.
+
+## Licence
+
+[MIT](LICENSE)
