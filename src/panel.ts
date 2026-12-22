@@ -24,6 +24,8 @@ export class TypingPanel implements vscode.Disposable {
   private readonly comments = new CommentStore((prompt, signal) =>
     askClaude(prompt, { ...claudeProgram(), signal, timeoutMs: COMMENTS_TIMEOUT_MS }),
   );
+  /** The change and level whose comments failed. Asked for again only when the user says so. */
+  private failedComments: string | undefined;
   private shownId: string | undefined;
 
   constructor(extensionUri: vscode.Uri, queue: ChangeQueue) {
@@ -95,11 +97,14 @@ export class TypingPanel implements vscode.Disposable {
     const level = preferences().comments;
     if (!this.panel || level === 'none' || targets(change.lines, change.filled).length === 0) return;
     const { id } = change;
+    const request = `${id} ${level}`;
+    if (this.failedComments === request) return this.send({ type: 'comments', id, level, status: 'failed', comments: [] });
     this.send({ type: 'comments', id, level, status: 'loading', comments: [] });
     let result: Pick<Extract<ToWebview, { type: 'comments' }>, 'status' | 'comments'>;
     try {
       result = { status: 'ready', comments: await this.comments.get(change, level) };
     } catch {
+      if (this.queue.current()?.id === id) this.failedComments = request;
       result = { status: 'failed', comments: [] };
     }
     // The change may have been finished, or the level switched, in the meantime.
@@ -145,7 +150,10 @@ export class TypingPanel implements vscode.Disposable {
     if (message.type === 'progress') this.progress = { id: message.id, state: message.state };
     else if (message.type === 'complete') this.queue.complete(message.id);
     else if (message.type === 'skipKind') void this.save(this.skipKind(current));
-    else if (message.type === 'retryComments') void this.sendComments(current);
+    else if (message.type === 'retryComments') {
+      this.failedComments = undefined;
+      void this.sendComments(current);
+    }
     else if (message.type === 'reject') this.queue.reject(message.id, message.reason);
     else void this.explain(current, message);
   }

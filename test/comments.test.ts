@@ -88,3 +88,11 @@ test('forget cancels work in progress and later requests still work', async () =
   assert.deepEqual(signals.map((s) => s.aborted), [true, false]);
   store.forget();
 });
+
+test('brackets in the prose around the list do not hide it', () => {
+  const list = '[{"line":10,"text":"uses a[0] and \\"]\\""}]';
+  const expected = [{ line: 2, text: 'uses a[0] and "]"' }];
+  assert.deepEqual(parseComments('The empty array `[]` matters.\n' + list, change()), expected);
+  assert.deepEqual(parseComments(list + '\nI skipped arr[{i}] here.', change()), expected);
+  assert.throws(() => parseComments('About `[]`:\n[{"line":10,', change()));
+});

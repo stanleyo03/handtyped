@@ -43,7 +43,11 @@ export class ChangeQueue {
 
   /** Leaves every change that matches to Claude Code. */
   release(matches: (change: Change) => boolean): void {
-    for (const { change } of this.entries.filter((e) => matches(e.change))) this.finish(change.id, { type: 'pass' });
+    const released = this.entries.filter((e) => matches(e.change));
+    if (released.length === 0) return;
+    this.entries = this.entries.filter((e) => !released.includes(e));
+    for (const entry of released) entry.settle({ type: 'pass' });
+    this.notify(); // Once, so that none of them is shown on its way out.
   }
 
   onChange(listener: () => void): void {

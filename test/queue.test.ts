@@ -63,6 +63,16 @@ test('release leaves matching changes to Claude Code and keeps the rest', async 
   assert.deepEqual([q.current()?.id, q.size()], ['b', 1]);
 });
 
+test('release never brings a matching change to the front', () => {
+  const q = new ChangeQueue();
+  for (const id of ['a', 'b', 'c']) void q.add(change(id), id, live());
+  const fronts: (string | undefined)[] = [];
+  q.onChange(() => fronts.push(q.current()?.id));
+  q.release((x) => x.id !== 'c');
+  q.release(() => false);
+  assert.deepEqual(fronts, ['c']);
+});
+
 test('listeners hear every change, and unknown ids are ignored', () => {
   const q = new ChangeQueue();
   let calls = 0;

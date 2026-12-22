@@ -50,11 +50,42 @@ ${code}
 `;
 }
 
+/** Finds the JSON list in an answer that may have prose around it, which can contain brackets too. */
+function findList(answer: string): unknown[] {
+  let empty = false;
+  let broken = false;
+  for (const { index } of answer.matchAll(/\[\s*[{\]]/g)) {
+    try {
+      const list = JSON.parse(answer.slice(index, closingBracket(answer, index) + 1)) as unknown[];
+      if (list.length > 0) return list;
+      empty = true;
+    } catch {
+      broken = true;
+    }
+  }
+  if (empty && !broken) return [];
+  throw new Error('Claude did not answer with a list of comments.');
+}
+
+/** Index of the bracket that closes the one at `start`, ignoring brackets inside JSON strings. */
+function closingBracket(text: string, start: number): number {
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < text.length; i++) {
+    const char = text[i];
+    if (inString) {
+      if (char === '\\') i++;
+      else if (char === '"') inString = false;
+    } else if (char === '"') inString = true;
+    else if (char === '[') depth++;
+    else if (char === ']' && --depth === 0) return i;
+  }
+  return -1;
+}
+
 /** Reads the answer, keeping only comments that belong to a new line of this change. */
 export function parseComments(answer: string, change: Change): LineComment[] {
-  const json = /\[\s*(\{[\s\S]*\}\s*)?\]/.exec(answer)?.[0];
-  if (json === undefined) throw new Error('Claude did not answer with a list of comments.');
-  const list = JSON.parse(json) as unknown[];
+  const list = findList(answer);
   const lineOf = new Map<unknown, number>();
   change.lines.forEach((l, i) => {
     if (l.kind === 'added') lineOf.set(l.newNo, i);
