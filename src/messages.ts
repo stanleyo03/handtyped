@@ -5,7 +5,7 @@ import type { Summary } from './core/history.ts';
 import type { CommentLevel, Preferences } from './core/preferences.ts';
 import type { Change, TypingState } from './core/types.ts';
 
-export type PanelPreferences = Pick<Preferences, 'minAccuracy' | 'comments' | 'onMistake'>;
+export type PanelPreferences = Pick<Preferences, 'minAccuracy' | 'comments' | 'onMistake' | 'tabCompletion'>;
 
 export type ToWebview =
   | { type: 'show'; change: Change; state: TypingState; waiting: number; preferences: PanelPreferences }

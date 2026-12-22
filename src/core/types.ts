@@ -29,9 +29,13 @@ export type Target = { line: number; col: number; char: string };
 
 /**
  * `typed` holds one entry per target position, right or wrong. `mistakes` counts wrong keys that
- * were held back instead, when the cursor waits for the right one.
+ * were held back instead, when the cursor waits for the right one. `completed` lists the positions
+ * that Tab filled in, in order.
  */
-export type TypingState = { typed: string[]; activeMs: number; lastKeyAt: number | null; mistakes: number };
+export type TypingState = { typed: string[]; activeMs: number; lastKeyAt: number | null; mistakes: number; completed?: number[] };
 
-/** `textAccuracy` ignores mistakes that never made it into the text. */
+/**
+ * `accuracy` and `wpm` cover the keys pressed. `textAccuracy` covers the text on screen, so it includes
+ * what Tab filled in and ignores mistakes that never made it into the text.
+ */
 export type Stats = { progress: number; accuracy: number; textAccuracy: number; wpm: number; finished: boolean };

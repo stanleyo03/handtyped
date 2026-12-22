@@ -39,32 +39,68 @@ export function limitLines(lines: DiffLine[], filled: string, max: number): Diff
   return lines.map((l, i) => (over.has(i) ? { ...l, auto: true } : l));
 }
 
+/** Adds the time since the last key, unless it was a pause. */
+function clock(s: TypingState, now: number): Pick<TypingState, 'activeMs' | 'lastKeyAt'> {
+  const gap = s.lastKeyAt === null ? 0 : now - s.lastKeyAt;
+  return { activeMs: s.activeMs + (gap > 0 && gap <= IDLE_MS ? gap : 0), lastKeyAt: now };
+}
+
 /** With `wait`, a wrong key is counted but the cursor stays until the right one. */
 export function press(t: Target[], s: TypingState, key: string, now: number, wait = false): TypingState {
   const target = t[s.typed.length];
   if (key.length !== 1 || !target) return s;
   if (target.char === '\n' && key !== '\n') return s;
-  const gap = s.lastKeyAt === null ? 0 : now - s.lastKeyAt;
   const held = wait && key !== target.char;
   return {
+    ...s,
+    ...clock(s, now),
     typed: held ? s.typed : [...s.typed, key],
     mistakes: s.mistakes + (held ? 1 : 0),
-    activeMs: s.activeMs + (gap > 0 && gap <= IDLE_MS ? gap : 0),
-    lastKeyAt: now,
+  };
+}
+
+/** Fills in the rest of the word being typed. Like autocomplete, it needs the start of the word, without mistakes. */
+export function completeWord(t: Target[], s: TypingState, now: number): TypingState {
+  const from = s.typed.length;
+  const joined = (i: number) => {
+    const [a, b] = [t[i - 1], t[i]];
+    return !!a && !!b && a.line === b.line && a.col + 1 === b.col && /\w/.test(a.char) && /\w/.test(b.char);
+  };
+  if (!joined(from)) return s;
+  let first = from - 1;
+  while (joined(first)) first--;
+  for (let i = first; i < from; i++) if (s.typed[i] !== t[i]!.char) return s;
+  let end = from + 1;
+  while (joined(end)) end++;
+  const added = t.slice(from, end);
+  return {
+    ...s,
+    ...clock(s, now),
+    typed: [...s.typed, ...added.map((x) => x.char)],
+    completed: [...(s.completed ?? []), ...added.map((_, i) => from + i)],
   };
 }
 
 export function backspace(s: TypingState): TypingState {
-  return s.typed.length === 0 ? s : { ...s, typed: s.typed.slice(0, -1) };
+  if (s.typed.length === 0) return s;
+  const typed = s.typed.slice(0, -1);
+  return s.completed ? { ...s, typed, completed: s.completed.filter((i) => i < typed.length) } : { ...s, typed };
+}
+
+/** How many characters the user typed correctly, without those Tab filled in. */
+export function correctKeys(t: Target[], s: TypingState): number {
+  return s.typed.filter((key, i) => key === t[i]?.char).length - (s.completed?.length ?? 0);
 }
 
 export function stats(t: Target[], s: TypingState): Stats {
   const count = s.typed.length;
-  const correct = s.typed.filter((key, i) => key === t[i]?.char).length;
+  const completed = s.completed?.length ?? 0;
+  const correct = correctKeys(t, s);
+  const pressed = count - completed + s.mistakes;
   return {
     progress: t.length === 0 ? 1 : count / t.length,
-    accuracy: count + s.mistakes === 0 ? 1 : correct / (count + s.mistakes),
-    textAccuracy: count === 0 ? 1 : correct / count,
+    accuracy: pressed === 0 ? 1 : correct / pressed,
+    textAccuracy: count === 0 ? 1 : (correct + completed) / count,
     wpm: s.activeMs === 0 ? 0 : correct / 5 / (s.activeMs / 60_000),
     finished: count >= t.length,
   };

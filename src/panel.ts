@@ -9,7 +9,7 @@ import { kindOf, skipPattern } from './core/kinds.ts';
 import type { ChangeQueue } from './core/queue.ts';
 import { type ShadedLine, shadeLines } from './core/highlight.ts';
 import type { Snooze } from './core/snooze.ts';
-import { start, stats, targets, typableLines } from './core/typing.ts';
+import { correctKeys, start, stats, targets, typableLines } from './core/typing.ts';
 import type { Change, TypingState } from './core/types.ts';
 import { syntaxFor } from './editorTheme.ts';
 import { HighlightClient } from './highlightClient.ts';
@@ -115,13 +115,13 @@ export class TypingPanel implements vscode.Disposable {
     const change = this.queue.current();
     if (!change) return this.send({ type: 'empty', note: this.snooze.active() ? SNOOZED : undefined });
     if (this.progress?.id !== change.id) this.progress = { id: change.id, state: start() };
-    const { minAccuracy, comments, onMistake } = preferences();
+    const { minAccuracy, comments, onMistake, tabCompletion } = preferences();
     this.send({
       type: 'show',
       change: { ...change, source: undefined },
       state: this.progress.state,
       waiting: this.queue.size() - 1,
-      preferences: { minAccuracy, comments, onMistake },
+      preferences: { minAccuracy, comments, onMistake, tabCompletion },
     });
     void this.sendColors(change);
     void this.sendComments(change);
@@ -205,7 +205,7 @@ export class TypingPanel implements vscode.Disposable {
         at: Date.now(),
         language: kindOf(change.path),
         lines: typableLines(change.lines, change.filled).length,
-        chars: state.typed.filter((key, i) => key === goal[i]?.char).length,
+        chars: correctKeys(goal, state),
         activeMs: state.activeMs,
         accuracy: stats(goal, state).accuracy,
       });

@@ -18,7 +18,8 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 
 - Indentation, blank lines, comments, imports, boilerplate (such as the head of an HTML page) and special characters are filled in for you.
 - Mistakes turn red and the cursor moves on. Backspace to fix them.
-- Pasting and autocomplete are off. To reach the buttons from the keyboard, press Esc and then Tab.
+- **Tab** finishes the word you have started typing, like autocomplete. What it fills in does not count towards your speed or accuracy.
+- Pasting is off. To reach the buttons from the keyboard, press Esc and then Tab.
 - Your speed counts only while you type. Pauses longer than five seconds are left out.
 - **Explain this** explains the code you select, or the current line. It shows what VS Code knows about a name, then asks Claude. This uses your Claude Code login and counts towards your usage.
 - **Comments** above the code explain it as you type. **Default** covers complicated logic, **Verbose** explains nearly every line for a language you are new to, and **None** turns them off. Claude writes them for each change, which counts towards your usage. They are never saved to your files.
@@ -43,6 +44,7 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 | `handtyped.theme` | `vscode` | Colours of the typing tab and the progress page |
 | `handtyped.syntaxHighlighting` | `true` | Colour code by its syntax |
 | `handtyped.quickCheck` | `true` | Ask one question after a change |
+| `handtyped.tabCompletion` | `true` | Tab finishes the word you are typing |
 | `handtyped.exclude` | `*.md`, `*.json`, `*.lock`, `*.yml`, `*.yaml`, `*.txt` | Files you do not have to type |
 | `handtyped.claudePath` | `claude` | Claude Code program used for comments, questions and explanations |
 | `handtyped.explainModel` | `haiku` | Model used for comments, questions and explanations |

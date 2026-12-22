@@ -3,7 +3,7 @@ import { activeComment, type LineComment } from '../core/comments.ts';
 import type { ShadedLine } from '../core/highlight.ts';
 import { skipPattern } from '../core/kinds.ts';
 import type { CommentLevel } from '../core/preferences.ts';
-import { backspace, press, start, stats, targets } from '../core/typing.ts';
+import { backspace, completeWord, press, start, stats, targets } from '../core/typing.ts';
 import type { Change, Stats, Target, TypingState } from '../core/types.ts';
 import type { FromWebview, PanelPreferences, ToWebview } from '../messages.ts';
 import { hideCheck, showCheck } from './check.ts';
@@ -23,7 +23,7 @@ let goal: Target[] = [];
 /** Index into `goal` of each line's first character, keyed by line. */
 let firstTarget = new Map<number, number>();
 let rows: HTMLElement[] = [];
-let preferences: PanelPreferences = { minAccuracy: 90, comments: 'none', onMistake: 'continue' };
+let preferences: PanelPreferences = { minAccuracy: 90, comments: 'none', onMistake: 'continue', tabCompletion: true };
 /** The level whose comments are on screen, if any have arrived. */
 let commented: CommentLevel | undefined;
 /** Syntax colours by line, once they have arrived. */
@@ -324,11 +324,14 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Tab would move to the buttons, where the next keys typed would press them. Esc first lets it through.
+// Tab finishes a word. Otherwise it would move to the buttons, where the next keys typed would press them. Esc first lets it through.
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Tab' && !e.shiftKey && !leaving) {
     e.preventDefault();
-    notify('Indentation is filled in for you. To reach the buttons, press Esc and then Tab.');
+    const next = change && preferences.tabCompletion ? completeWord(goal, state, Date.now()) : state;
+    if (next !== state) update(next);
+    else if (preferences.tabCompletion) notify('Type the start of a word without mistakes, then press Tab to finish it. To reach the buttons, press Esc and then Tab.');
+    else notify('Indentation is filled in for you. To reach the buttons, press Esc and then Tab.');
   }
   if (e.key !== 'Shift') leaving = e.key === 'Escape';
 });

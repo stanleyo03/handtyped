@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DiffLine, TypingState } from '../src/core/types.ts';
-import { backspace, limitLines, press, start, stats, targets } from '../src/core/typing.ts';
+import { backspace, completeWord, correctKeys, limitLines, press, start, stats, targets } from '../src/core/typing.ts';
 
 const added = (text: string, auto = false): DiffLine => ({ kind: 'added', text, auto });
 const chars = (lines: DiffLine[]) => targets(lines).map((t) => t.char).join('');
@@ -152,4 +152,42 @@ test('a line ends where its filled-in comment starts', () => {
   const t = targets([{ kind: 'added', text: 'a = {}  # why', commentAt: 8 }]);
   assert.equal(t.map((x) => x.char).join(''), 'a = {}\n');
   assert.deepEqual(t.at(-1), { line: 0, col: 6, char: '\n' });
+});
+
+const tab = (lines: DiffLine[], keys: string) => completeWord(targets(lines), type(lines, keys), 5000).typed.join('');
+
+test('Tab finishes the word being typed, and nothing after it', () => {
+  assert.equal(tab([added('  const total_2 = sum(a);')], 'c'), 'const');
+  assert.equal(tab([added('const total_2 = sum(a);')], 'const to'), 'const total_2');
+  assert.equal(tab([added('ab'), added('cd')], 'a'), 'ab');
+});
+
+test('Tab does nothing before a word is started, after it ends, or after a mistake in it', () => {
+  const lines = [added('foo(bar)')];
+  for (const keys of ['', 'foo', 'foo(', 'fx', 'foo(bar)', 'foo(bar)\n']) assert.equal(tab(lines, keys), keys);
+  assert.equal(tab(lines, 'fxo(b'), 'fxo(bar');
+});
+
+test('characters filled in by Tab do not raise speed or accuracy', () => {
+  const lines = [added('abcdefghij')];
+  const t = targets(lines);
+  const s = completeWord(t, press(t, start(), 'a', 0), 1000);
+  assert.equal(correctKeys(t, s), 1);
+  assert.equal(stats(t, s).wpm, 12);
+  assert.equal(stats(t, s).accuracy, 1);
+  const wrong = press(t, s, 'x', 1100); // Not Enter, so it is ignored at a line end.
+  assert.equal(wrong, s);
+  const two = [added('abcd efghij')];
+  const mixed = type(two, 'abcx e');
+  const done = completeWord(targets(two), mixed, 5000);
+  assert.equal(stats(targets(two), done).accuracy, 5 / 6);
+  assert.equal(stats(targets(two), done).textAccuracy, 10 / 11);
+});
+
+test('Backspace after Tab makes the characters count again when they are typed', () => {
+  const t = targets([added('abc')]);
+  let s = completeWord(t, press(t, start(), 'a', 0), 100);
+  s = press(t, backspace(s), 'c', 200);
+  assert.deepEqual(s.typed, ['a', 'b', 'c']);
+  assert.equal(correctKeys(t, s), 2);
 });

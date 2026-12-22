@@ -15,6 +15,8 @@ export type Preferences = {
   theme: string;
   syntaxHighlighting: boolean;
   quickCheck: boolean;
+  /** Tab finishes the word being typed. */
+  tabCompletion: boolean;
 };
 
 /** Kept equal to the defaults in package.json by a test. */
@@ -28,6 +30,7 @@ export const DEFAULTS: Preferences = {
   theme: 'vscode',
   syntaxHighlighting: true,
   quickCheck: true,
+  tabCompletion: true,
 };
 
 /** Settings can be edited by hand, so anything unusable falls back to its default. */
@@ -59,6 +62,7 @@ export function readPreferences(get: (key: string) => unknown): Preferences {
     theme: pick('theme', (v) => v === 'vscode' || THEMES.some((t) => t.id === v)),
     syntaxHighlighting: pick('syntaxHighlighting', (v) => typeof v === 'boolean'),
     quickCheck: pick('quickCheck', (v) => typeof v === 'boolean'),
+    tabCompletion: pick('tabCompletion', (v) => typeof v === 'boolean'),
   };
 }
 
