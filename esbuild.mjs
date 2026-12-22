@@ -9,6 +9,10 @@ await Promise.all([
     platform: 'node', format: 'cjs', target: 'node20', external: ['vscode'],
   }),
   esbuild.build({
+    ...common, entryPoints: ['src/highlighter.ts'], outfile: 'dist/highlighter.cjs',
+    platform: 'node', format: 'cjs', target: 'node20', minify: true,
+  }),
+  esbuild.build({
     ...common, entryPoints: ['src/hook/typecode-hook.ts'], outfile: 'dist/typecode-hook.mjs',
     platform: 'node', format: 'esm', target: 'node18',
   }),

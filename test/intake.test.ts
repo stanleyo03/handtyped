@@ -169,3 +169,12 @@ test('while snoozed, edits and shell writes are left to Claude Code', async (t) 
   assert.deepEqual(await late, { type: 'pass' });
   assert.equal(queue.size(), 0);
 });
+
+test('the whole file is kept for colouring, before and after the change', async (t) => {
+  const { root, queue, send } = setup(t);
+  const file = path.join(root, 'b.ts');
+  fs.writeFileSync(file, 'one();\r\ntwo();\r\n');
+  void send('Edit', { file_path: file, old_string: 'two', new_string: 'three' });
+  await tick();
+  assert.deepEqual(queue.current()!.source, { before: 'one();\ntwo();', after: 'one();\nthree();' });
+});

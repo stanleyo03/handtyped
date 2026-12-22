@@ -103,6 +103,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       panel.refresh();
       void progress.refresh();
     }),
+    vscode.window.onDidChangeActiveColorTheme(() => panel.recolor()),
     vscode.workspace.onDidChangeWorkspaceFolders(() => void server?.setFolders(openFolders())),
   );
 

@@ -22,6 +22,7 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 - Your speed counts only while you type. Pauses longer than five seconds are left out.
 - **Explain this** explains the code you select, or the current line. It shows what VS Code knows about a name, then asks Claude. This uses your Claude Code login and counts towards your usage.
 - **Comments** above the code explain it as you type. **Default** covers complicated logic, **Verbose** explains nearly every line for a language you are new to, and **None** turns them off. Claude writes them for each change, which counts towards your usage. They are never saved to your files.
+- Code has the syntax colours of your VS Code theme. They are faded until you type them.
 - **Theme** changes the colours of the tab. **Match VS Code** is the default.
 - After a change of three lines or more, a **quick check** may ask one question about it. The change is already applied, and you can skip the question with Esc. Claude writes it, which counts towards your usage.
 - **Snooze** pauses TypeCode for this window. Until it ends, Claude Code applies changes itself. Click the status bar to resume.
@@ -40,6 +41,7 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 | `typecode.maxLines` | `0` | Most lines you type per change; the rest is filled in. `0` means no limit |
 | `typecode.onMistake` | `continue` | `continue` marks a wrong key red and moves on, `wait` holds the cursor until you press the right one |
 | `typecode.theme` | `vscode` | Colours of the typing tab and the progress page |
+| `typecode.syntaxHighlighting` | `true` | Colour code by its syntax |
 | `typecode.quickCheck` | `true` | Ask one question after a change |
 | `typecode.exclude` | `*.md`, `*.json`, `*.lock`, `*.yml`, `*.yaml`, `*.txt` | Files you do not have to type |
 | `typecode.claudePath` | `claude` | Claude Code program used for comments, questions and explanations |
@@ -51,7 +53,7 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 - Notebook edits are not caught.
 - If VS Code is closed, edits in an enabled project are blocked, including files you excluded.
 - Only Claude Code is supported.
-- Code in the typing tab has no syntax colours yet.
+- Syntax colours come from the grammar and theme alone, so a few names may be coloured differently from your editor. Files over 5,000 lines are shown without them.
 
 ## Development
 

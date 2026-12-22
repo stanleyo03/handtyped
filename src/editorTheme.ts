@@ -1,7 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import * as vscode from 'vscode';
+import { OWN_SYNTAX } from './core/syntaxThemes.ts';
 import { readThemeFile, type SyntaxTheme } from './core/themeFile.ts';
+import { findTheme } from './core/themes.ts';
 
 type Contributed = { id?: string; label?: string; path?: string };
 
@@ -20,7 +22,7 @@ function themeName(): string | undefined {
 }
 
 /** Reads the syntax colours of the VS Code theme in use from the extension that provides it. Null if that fails. */
-export async function readEditorTheme(): Promise<SyntaxTheme | null> {
+async function readEditorTheme(): Promise<SyntaxTheme | null> {
   const name = themeName();
   for (const extension of vscode.extensions.all) {
     const { contributes } = extension.packageJSON as { contributes?: { themes?: unknown } };
@@ -31,4 +33,17 @@ export async function readEditorTheme(): Promise<SyntaxTheme | null> {
     }
   }
   return null;
+}
+
+/** The syntax colours to use, and the background they are shown on if that is not the theme's own. */
+export async function syntaxFor(themeId: string): Promise<{ theme: SyntaxTheme | string; bg?: string }> {
+  const chosen = findTheme(themeId);
+  if (chosen) {
+    const { bg, ink, added } = chosen.colors;
+    const own = OWN_SYNTAX[chosen.syntax];
+    return { theme: own ? { ...own, bg, fg: ink } : chosen.syntax, bg: added };
+  }
+  const { kind } = vscode.window.activeColorTheme;
+  const light = kind === vscode.ColorThemeKind.Light || kind === vscode.ColorThemeKind.HighContrastLight;
+  return { theme: (await readEditorTheme()) ?? (light ? 'light-plus' : 'dark-plus') };
 }

@@ -53,7 +53,10 @@ export function createHandler({ queue, folders, preferences, snoozed = () => fal
     const languageId = languageOf(call.path);
     const filled = filledCharacters(fillIn);
     let total = 0;
+    let source = { before: '', after: '' };
     const built = buildLines(call, before, (lines) => {
+      const without = (kind: 'added' | 'removed') => lines.filter((l) => l.kind !== kind).map((l) => l.text).join('\n');
+      source = { before: without('added'), after: without('removed') };
       const marked = markAuto(lines, languageId, fillIn);
       total = typableLines(marked, filled).length;
       return limitLines(marked, filled, maxLines);
@@ -64,7 +67,7 @@ export function createHandler({ queue, folders, preferences, snoozed = () => fal
     if (snoozed()) return { type: 'pass' }; // Snoozed while the file was being read.
 
     const limit = maxLines > 0 && total > maxLines ? { typed: maxLines, total } : undefined;
-    const change = { id: randomUUID(), path: relative, languageId, filled, limit, ...built };
+    const change = { id: randomUUID(), path: relative, languageId, filled, limit, source, ...built };
     const retryKey = createHash('sha256').update(JSON.stringify([call, before])).digest('hex');
     const decision = await queue.add(change, retryKey, signal);
     if (decision.type !== 'deny') return decision;

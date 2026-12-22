@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import * as vscode from 'vscode';
 import { buildCheckPrompt, type Check, parseCheck } from './core/check.ts';
 import { CommentStore } from './core/comments.ts';
@@ -6,9 +8,12 @@ import { findWord, plainHover } from './core/hover.ts';
 import type { Entry } from './core/history.ts';
 import { kindOf, skipPattern } from './core/kinds.ts';
 import type { ChangeQueue } from './core/queue.ts';
+import { type ShadedLine, shadeLines } from './core/highlight.ts';
 import type { Snooze } from './core/snooze.ts';
 import { start, stats, targets, typableLines } from './core/typing.ts';
 import type { Change, TypingState } from './core/types.ts';
+import { syntaxFor } from './editorTheme.ts';
+import type * as Highlighter from './highlighter.ts';
 import type { FromWebview, ToWebview } from './messages.ts';
 import { claudeProgram, preferences, savePreference } from './settings.ts';
 import { pageHtml } from './webview/html.ts';
@@ -34,6 +39,7 @@ export class TypingPanel implements vscode.Disposable {
   private readonly record: (entry: Entry) => void;
   private panel: vscode.WebviewPanel | undefined;
   private progress: { id: string; state: TypingState } | undefined;
+  private colors: { key: string; lines: Promise<ShadedLine[]> } | undefined;
   private explaining: AbortController | undefined;
   private readonly comments = new CommentStore((prompt, signal) =>
     askClaude(prompt, { ...claudeProgram(), signal, timeoutMs: COMMENTS_TIMEOUT_MS }),
@@ -110,12 +116,42 @@ export class TypingPanel implements vscode.Disposable {
     const { minAccuracy, comments, onMistake } = preferences();
     this.send({
       type: 'show',
-      change,
+      change: { ...change, source: undefined },
       state: this.progress.state,
       waiting: this.queue.size() - 1,
       preferences: { minAccuracy, comments, onMistake },
     });
+    void this.sendColors(change);
     void this.sendComments(change);
+  }
+
+  /** For when the VS Code theme changes. */
+  recolor(): void {
+    this.colors = undefined;
+    const change = this.queue.current();
+    if (change && !this.asking) void this.sendColors(change);
+  }
+
+  /** Colours follow the change, so that it shows at once. Without them it is still readable. */
+  private async sendColors(change: Change): Promise<void> {
+    if (!this.panel) return;
+    const { theme, syntaxHighlighting } = preferences();
+    const key = `${change.id} ${theme} ${syntaxHighlighting}`;
+    if (this.colors?.key !== key) {
+      this.colors = { key, lines: syntaxHighlighting ? this.colorChange(change, theme).catch(() => []) : Promise.resolve([]) };
+    }
+    const wanted = this.colors;
+    const lines = await wanted.lines;
+    if (this.colors === wanted && this.queue.current()?.id === change.id) this.send({ type: 'colors', id: change.id, lines });
+  }
+
+  private async colorChange(change: Change, themeId: string): Promise<ShadedLine[]> {
+    if (!change.source) return [];
+    const { theme, bg } = await syntaxFor(themeId);
+    const file = path.join(this.extensionUri.fsPath, 'dist', 'highlighter.cjs');
+    const { highlight } = createRequire(file)(file) as typeof Highlighter;
+    const colored = await highlight(change.source, change.path, theme);
+    return colored ? shadeLines(change.lines, colored, bg ?? colored.bg, colored.fg) : [];
   }
 
   private async sendComments(change: Change): Promise<void> {

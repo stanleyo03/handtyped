@@ -18,6 +18,8 @@ export type Change = {
   filled?: string;
   /** Set when the user types only the first `typed` of `total` lines. */
   limit?: { typed: number; total: number };
+  /** The whole file before and after, for colouring it. Not sent to the tab. */
+  source?: { before: string; after: string };
 };
 
 /** One character the user has to type. `line` indexes Change.lines; '\n' ends a line. */
