@@ -8,6 +8,11 @@ import type { ChangeQueue, Decision } from './queue.ts';
 
 export type IntakeOptions = { queue: ChangeQueue; folders(): string[]; exclude(): string[] };
 
+/** Claude Code matches some text loosely, such as curly quotes. It would apply this edit, so passing it on is not safe. */
+const MISMATCH =
+  'TypeCode could not find the exact old_string once in this file, so the edit was blocked. ' +
+  'Read the file again and retry with text copied exactly, including quote characters.';
+
 /** The workspace folder holding `file`, preferring the innermost when folders are nested. */
 export function folderOf(folders: string[], file: string): string | undefined {
   return folders.filter((f) => contains(f, file)).sort((a, b) => b.length - a.length)[0];
@@ -18,18 +23,19 @@ export function createHandler({ queue, folders, exclude }: IntakeOptions) {
   return async (raw: unknown, signal: AbortSignal): Promise<Decision> => {
     const input = parseHookInput(raw);
     if (!input) return { type: 'deny', reason: 'TypeCode could not read this edit, so it was blocked.' };
-    const { call } = input;
+    const call = { ...input.call, path: path.resolve(input.cwd, input.call.path) };
     const folder = folderOf(folders(), call.path);
     if (!folder) return { type: 'pass' };
     const relative = path.relative(folder, call.path).replaceAll('\\', '/');
     if (isExcluded(relative, exclude())) return { type: 'pass' };
 
     const before = await readIfExists(call.path);
-    const built = buildLines(call, before);
-    if (!built || built.lines.length === 0) return { type: 'pass' };
-
     const languageId = languageOf(call.path);
-    const change = { id: randomUUID(), path: relative, languageId, ...built, lines: markAuto(built.lines, languageId) };
+    const built = buildLines(call, before, (lines) => markAuto(lines, languageId));
+    if (!built) return { type: 'deny', reason: MISMATCH };
+    if (built.lines.length === 0) return { type: 'pass' };
+
+    const change = { id: randomUUID(), path: relative, languageId, ...built };
     const retryKey = createHash('sha256').update(JSON.stringify([call, before])).digest('hex');
     const decision = await queue.add(change, retryKey, signal);
     if (decision.type !== 'deny') return decision;
@@ -40,7 +46,9 @@ export function createHandler({ queue, folders, exclude }: IntakeOptions) {
 
 async function readIfExists(file: string): Promise<string | null> {
   try {
-    return await fs.readFile(file, 'utf8');
+    const bytes = await fs.readFile(file);
+    const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe;
+    return bytes.toString(utf16 ? 'utf16le' : 'utf8').replace(/^\ufeff/, '');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;

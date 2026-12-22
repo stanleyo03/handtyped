@@ -34,15 +34,22 @@ function splitLines(s: string): string[] {
   return lines;
 }
 
-/** Null means Claude Code will refuse this edit itself, so there is nothing to type. */
-export function buildLines(call: ToolCall, before: string | null): { lines: DiffLine[]; occurrences: number } | null {
+/**
+ * Null means the edit does not match the file exactly once, so it cannot be shown.
+ * `mark` sees the whole file, before lines far from the change are dropped.
+ */
+export function buildLines(
+  call: ToolCall,
+  before: string | null,
+  mark: (lines: DiffLine[]) => DiffLine[] = (lines) => lines,
+): { lines: DiffLine[]; occurrences: number } | null {
   const old = toLf(before ?? '');
   let after: string;
   let occurrences = 1;
   if (call.tool === 'Write') {
     after = toLf(call.content);
   } else if (call.oldString === '') {
-    if (old !== '') return null;
+    if (old.trim() !== '') return null;
     after = toLf(call.newString);
   } else {
     const find = toLf(call.oldString);
@@ -51,7 +58,7 @@ export function buildLines(call: ToolCall, before: string | null): { lines: Diff
     if (at < 0 || (occurrences > 1 && !call.replaceAll)) return null;
     after = old.slice(0, at) + toLf(call.newString) + old.slice(at + find.length);
   }
-  return { lines: trimContext(diffLines(splitLines(old), splitLines(after))), occurrences };
+  return { lines: trimContext(mark(diffLines(splitLines(old), splitLines(after)))), occurrences };
 }
 
 function trimContext(lines: DiffLine[]): DiffLine[] {

@@ -38,10 +38,17 @@ export function languageOf(path: string): string {
 
 type Mode = { in: 'code' } | { in: 'comment' | 'string'; close: string } | { in: 'import'; depth: number };
 
+/** The line without string contents or a trailing comment, so brackets and colons can be trusted. */
+function bare(t: string, rules: Rules): string {
+  const noStrings = t.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""');
+  const ends = rules.line.map((p) => noStrings.indexOf(p)).filter((at) => at >= 0);
+  return noStrings.slice(0, Math.min(noStrings.length, ...ends)).trim();
+}
+
 const depthOf = (t: string) => (t.match(/[({]/g)?.length ?? 0) - (t.match(/[)}]/g)?.length ?? 0);
 
-/** Classifies one line and returns the mode the next line starts in. */
-function step(text: string, mode: Mode, rules: Rules): { auto: boolean; next: Mode } {
+/** Classifies one line and returns the mode the next line starts in. `previous` is the last line of code. */
+function step(text: string, mode: Mode, rules: Rules, previous: string | undefined): { auto: boolean; next: Mode } {
   const t = text.trim();
   const code: Mode = { in: 'code' };
   if (mode.in === 'comment' || mode.in === 'string') {
@@ -50,37 +57,42 @@ function step(text: string, mode: Mode, rules: Rules): { auto: boolean; next: Mo
     return { auto: mode.in === 'comment' && at + mode.close.length === t.length, next: code };
   }
   if (mode.in === 'import') {
-    const depth = mode.depth + depthOf(t);
+    const depth = mode.depth + depthOf(bare(t, rules));
     return { auto: true, next: depth > 0 ? { in: 'import', depth } : code };
   }
   if (rules.line.some((p) => t.startsWith(p))) return { auto: true, next: code };
   for (const [open, close] of rules.block) {
-    if (!t.startsWith(open)) continue;
+    if (!t.startsWith(open) || (rules.strings?.includes(open) && !startsDocstring(previous))) continue;
     const at = t.indexOf(close, open.length);
     if (at < 0) return { auto: true, next: { in: 'comment', close } };
     return { auto: at + close.length === t.length, next: code };
   }
   if (rules.imports.test(t)) {
-    const depth = depthOf(t);
+    const depth = depthOf(bare(t, rules));
     return { auto: true, next: depth > 0 ? { in: 'import', depth } : code };
   }
   const open = rules.strings?.find((q) => t.split(q).length % 2 === 0);
   return { auto: false, next: open ? { in: 'string', close: open } : code };
 }
 
+/** A triple-quoted string is documentation at the top of a file or block, and data anywhere else. */
+const startsDocstring = (previous: string | undefined) => previous === undefined || previous.endsWith(':');
+
 /** Marks added lines that are boilerplate: blank lines, comments and imports. */
 export function markAuto(lines: DiffLine[], languageId: string): DiffLine[] {
   const rules = RULES[languageId];
   let mode: Mode = { in: 'code' };
   let lastNo: number | undefined;
+  let previous: string | undefined;
   return lines.map((l) => {
     if (l.kind === 'removed') return l;
     if (lastNo !== undefined && l.newNo !== undefined && l.newNo !== lastNo + 1) mode = { in: 'code' };
     lastNo = l.newNo;
     let auto = l.text.trim() === '';
     if (rules && !auto) {
-      const result = step(l.text, mode, rules);
+      const result = step(l.text, mode, rules, previous);
       auto = result.auto;
+      if (!result.auto && mode.in !== 'comment') previous = bare(l.text.trim(), rules);
       mode = result.next;
     }
     return l.kind === 'added' ? { ...l, auto } : l;

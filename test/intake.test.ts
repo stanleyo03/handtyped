@@ -47,7 +47,6 @@ test('excluded files, files elsewhere, and edits that change nothing are left to
     [path.join(os.tmpdir(), 'other.ts'), 'x'],
     [path.join(root, 'same.ts'), 'x\n'],
   ]) assert.deepEqual(await send('Write', { file_path, content }), { type: 'pass' });
-  assert.deepEqual(await send('Edit', { file_path: path.join(root, 'same.ts'), old_string: 'zz', new_string: 'y' }), { type: 'pass' });
   assert.equal(queue.size(), 0);
 });
 
@@ -70,4 +69,49 @@ test('a retry is allowed only while the file is unchanged', async (t) => {
   void send('Edit', edit);
   await tick();
   assert.equal(queue.size(), 1);
+});
+
+// Claude Code checks an edit before running hooks, so one that reaches us would be applied.
+test('an edit TypeCode cannot match is blocked, not let through untyped', async (t) => {
+  const { root, queue, send } = setup(t);
+  const file_path = path.join(root, 'q.ts');
+  fs.writeFileSync(file_path, 'say(“hi”);\n');
+  const decision = await send('Edit', { file_path, old_string: 'say("hi");', new_string: 'say("yo");' });
+  assert.equal(decision.type, 'deny');
+  assert.match(decision.type === 'deny' ? decision.reason : '', /exact/);
+  assert.equal(queue.size(), 0);
+});
+
+test('UTF-16 files and byte order marks are read correctly', async (t) => {
+  const { root, queue, send } = setup(t);
+  for (const [name, bytes] of [
+    ['utf16.ts', Buffer.from('\ufeffa();\r\n', 'utf16le')],
+    ['bom.ts', Buffer.from('\ufeffa();\r\n')],
+  ] as const) {
+    const file_path = path.join(root, name);
+    fs.writeFileSync(file_path, bytes);
+    void send('Edit', { file_path, old_string: 'a();', new_string: 'b();' });
+    await tick();
+    const change = queue.current()!;
+    assert.deepEqual(change.lines.map((l) => l.text), ['a();', 'b();'], name);
+    queue.complete(change.id);
+  }
+});
+
+test('code below a long docstring still has to be typed', async (t) => {
+  const { root, queue, send } = setup(t);
+  const file_path = path.join(root, 'f.py');
+  const doc = ['def f(x):', '    """Sum.', '', '    Args:', '        x: a', '    Returns:', '        a sum', '    """'];
+  fs.writeFileSync(file_path, [...doc, '    return x', ''].join('\n'));
+  void send('Edit', { file_path, old_string: '    return x', new_string: '    y = x + 1\n    return y' });
+  await tick();
+  const added = queue.current()!.lines.filter((l) => l.kind === 'added');
+  assert.deepEqual(added.map((l) => l.auto), [false, false]);
+});
+
+test('a relative path is resolved against where Claude is working', async (t) => {
+  const { queue, send } = setup(t);
+  void send('Write', { file_path: 'src/a.ts', content: 'go();' });
+  await tick();
+  assert.equal(queue.current()?.path, 'src/a.ts');
 });

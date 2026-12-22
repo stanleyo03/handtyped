@@ -73,8 +73,8 @@ async function decide(): Promise<Decision> {
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
   const body = Buffer.concat(chunks).toString('utf8');
   const input = JSON.parse(body) as { cwd: string; tool_input: { file_path: unknown } };
-  const file = input.tool_input.file_path;
-  if (typeof file !== 'string') throw new Error('no file_path in the hook input');
+  if (typeof input.tool_input.file_path !== 'string') throw new Error('no file_path in the hook input');
+  const file = path.resolve(input.cwd, input.tool_input.file_path);
 
   for (const instance of findInstances(file)) {
     const decision = await ask(instance, body);

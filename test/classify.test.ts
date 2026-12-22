@@ -84,3 +84,14 @@ test('languageOf uses the file extension', () => {
   assert.equal(languageOf('/x/a.hpp'), 'cpp');
   assert.equal(languageOf('/x/Makefile'), 'plaintext');
 });
+
+test('brackets in comments and strings do not extend an import', () => {
+  assert.deepEqual(typed('typescript', 'import {', '  a, // see (docs', "} from './(group/x';", 'go();'), ['go();']);
+  assert.deepEqual(typed('python', 'from x import (  # why (', '    a,', ')', 'go()'), ['go()']);
+});
+
+test('triple-quoted arguments are code, not docstrings', () => {
+  const code = ['c.execute(', '    """', '    select 1', '    """', ')'];
+  assert.deepEqual(typed('python', ...code), code);
+  assert.deepEqual(typed('python', 'def f():  # note', '    """Doc."""', '    go()'), ['def f():  # note', '    go()']);
+});

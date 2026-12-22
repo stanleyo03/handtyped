@@ -17,7 +17,7 @@ export function pageHtml({ script, style, cspSource, nonce }: PageOptions): stri
 </header>
 <p id="result" role="status" hidden></p>
 <div id="work" hidden>
-  <main id="code">
+  <main id="code" tabindex="-1">
     <textarea id="input" aria-label="Type the highlighted code" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
     <div id="lines"></div>
   </main>

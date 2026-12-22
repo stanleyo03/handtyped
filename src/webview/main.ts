@@ -18,6 +18,9 @@ let firstTarget = new Map<number, number>();
 let rows: HTMLElement[] = [];
 let minAccuracy = 90;
 let requestId = 0;
+/** What "Start over" cleared, until typing begins again. */
+let cleared: TypingState | undefined;
+let leaving = false;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
 const post = (message: FromWebview) => vscode.postMessage(message);
@@ -25,7 +28,8 @@ const percent = (n: number) => `${Math.floor(n * 100 + 1e-9)}%`;
 
 /** Puts the cursor back in the code, but never pulls focus here from elsewhere in VS Code. */
 function focusWork(): void {
-  if (document.hasFocus()) (goal.length > 0 ? input : $('apply')).focus({ preventScroll: true });
+  // Not the Apply button: an Enter meant for the last change would apply this one unread.
+  if (document.hasFocus()) (goal.length > 0 ? input : $('code')).focus({ preventScroll: true });
 }
 
 // Rendering
@@ -103,6 +107,7 @@ function renderStats(): void {
   $('wpm').textContent = `${Math.round(s.wpm)} WPM`;
   $('accuracy').textContent = `${percent(s.accuracy)} accuracy`;
   $('accuracy').classList.toggle('low', low);
+  $('apply').hidden = !s.finished || low;
   if (goal.length > 0 && s.finished && low) {
     notify(
       `You need ${minAccuracy}% accuracy to apply this change and have ${percent(s.accuracy)}. ` +
@@ -126,6 +131,7 @@ function update(next: TypingState): void {
   if (next === state) return;
   const before = goal[state.typed.length]?.line ?? goal.at(-1)?.line;
   state = next;
+  setCleared(undefined);
   const after = goal[state.typed.length]?.line ?? goal.at(-1)?.line;
   notify(null);
   for (const line of new Set([before, after])) if (line !== undefined) renderCode(line);
@@ -203,7 +209,21 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// Tab would move to the buttons, where the next keys typed would press them. Esc first lets it through.
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab' && !e.shiftKey && !leaving) {
+    e.preventDefault();
+    notify('Indentation is filled in for you. To reach the buttons, press Esc and then Tab.');
+  }
+  if (e.key !== 'Shift') leaving = e.key === 'Escape';
+});
+
 // Actions
+
+function setCleared(previous: TypingState | undefined): void {
+  cleared = previous;
+  $('restart').textContent = previous ? 'Undo start over' : 'Start over';
+}
 
 function lineOf(node: Node | null | undefined): number {
   const row = (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('.row');
@@ -253,8 +273,10 @@ $('apply').addEventListener('click', () => {
   if (change) complete();
 });
 $('restart').addEventListener('click', () => {
-  if (!change) return;
-  state = start();
+  if (!change || (!cleared && state.typed.length === 0)) return;
+  const previous = cleared ? undefined : state;
+  state = cleared ?? start();
+  setCleared(previous);
   notify(null);
   save();
   renderLines();
@@ -282,6 +304,7 @@ function show(message: Extract<ToWebview, { type: 'show' }>): void {
     change = message.change;
     state = message.state;
     goal = targets(change.lines);
+    input.disabled = goal.length === 0; // So that Tab goes straight to the Apply button.
     firstTarget = new Map();
     goal.forEach((t, i) => {
       if (!firstTarget.has(t.line)) firstTarget.set(t.line, i);
@@ -292,7 +315,11 @@ function show(message: Extract<ToWebview, { type: 'show' }>): void {
   if (message.waiting > 0) notes.push(`${message.waiting} more waiting`);
   $('path').textContent = message.change.path;
   $('notes').textContent = notes.join(', ');
-  if (!isNew) return;
+  if (!isNew) {
+    renderStats();
+    return;
+  }
+  setCleared(undefined);
 
   for (const id of ['header', 'work', 'footer']) $(id).hidden = false;
   $('empty').hidden = true;
@@ -300,7 +327,6 @@ function show(message: Extract<ToWebview, { type: 'show' }>): void {
   $<HTMLInputElement>('reason').value = '';
   closeExplanation();
   notify(goal.length === 0 ? 'There is nothing to type here, only deletions or boilerplate. Read it, then apply it.' : null);
-  $('apply').hidden = goal.length > 0;
   $('restart').hidden = $('stats').hidden = goal.length === 0;
   renderLines();
   renderStats();

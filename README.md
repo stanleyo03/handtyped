@@ -18,7 +18,7 @@ Enabling adds a hook to `.claude/settings.local.json`. That file holds a path fr
 
 - Indentation, blank lines, comments, imports and special characters are filled in for you.
 - Mistakes turn red and the cursor moves on. Backspace to fix them.
-- Pasting and autocomplete are off.
+- Pasting and autocomplete are off. To reach the buttons from the keyboard, press Esc and then Tab.
 - Your speed counts only while you type. Pauses longer than five seconds are left out.
 - **Explain this** explains the code you select, or the current line. It shows what VS Code knows about a name, then asks Claude. This uses your Claude Code login and counts towards your usage.
 - **Reject** sends the change back to Claude with your reason.

@@ -66,6 +66,7 @@ test('edits Claude Code itself will refuse give null', () => {
 
 test('empty old_string creates a file', () => {
   assert.deepEqual(show(buildLines(edit('', 'a\nb'), null)), ['+a', '+b']);
+  assert.deepEqual(show(buildLines(edit('', 'a'), '\n')), ['-', '+a']);
   assert.equal(buildLines(edit('', 'a'), 'existing\n'), null);
 });
 

@@ -50,4 +50,4 @@ http
     const theme = url.searchParams.get('theme') ?? 'dark';
     send('text/html', pageHtml({ script: '/main.js', style: `/style.css?theme=${theme}`, cspSource: "'self'", nonce: 'test' }));
   })
-  .listen(4178, '127.0.0.1', () => console.log('http://127.0.0.1:4178'));
+  .listen(Number(process.env.PORT ?? 4178), '127.0.0.1', () => console.log('Ready'));
