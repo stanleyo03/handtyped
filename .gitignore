@@ -11,7 +11,7 @@ Thumbs.db
 .env.*
 !.env.example
 
-# Personal AI tool setup. CLAUDE.md is shared on purpose.
+# Personal AI tool setup
 .agent-init/
 .claude/
 .codex/
@@ -19,6 +19,8 @@ Thumbs.db
 .playwright-mcp/
 .superpowers/
 AGENTS.md
+CLAUDE.md
 
 # Private notes
 docs/launch.md
+docs/superpowers/
