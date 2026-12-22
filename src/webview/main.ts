@@ -92,16 +92,22 @@ function renderCode(line: number): void {
     lastColor = color ?? '';
   };
   const now = state.typed.length;
+  const active = goal[now]?.line === line;
+  /** Where Enter is expected, which is before any comment that is filled in. */
+  const enterAt = active && goal[now]?.char === '\n' ? goal[now].col : -1;
   let i = first;
   for (let col = 0; col < text.length; col++) {
+    if (col === enterAt) {
+      parts.push(span('cursor enter', '⏎'));
+      if (text[col] === ' ') continue; // Takes the place of the space, so that the comment stays put.
+    }
     if (goal[i]?.col !== col || goal[i]?.char === '\n') add(i <= now ? 'typed' : 'ghost', text[col]!, col);
     else {
       add(i === now ? (missed ? 'cursor missed' : 'cursor') : i > now ? 'ghost' : state.typed[i] === text[col] ? 'typed' : 'wrong', text[col]!, col);
       i++;
     }
   }
-  const active = goal[now]?.line === line;
-  if (active && goal[now]?.char === '\n') parts.push(span('cursor enter', '⏎'));
+  if (enterAt >= text.length) parts.push(span('cursor enter', '⏎'));
   row.classList.toggle('active', active);
   code.replaceChildren(...parts);
 }

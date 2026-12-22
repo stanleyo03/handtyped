@@ -12,7 +12,7 @@ export function targets(lines: DiffLine[], filled = ''): Target[] {
   const out: Target[] = [];
   lines.forEach((l, line) => {
     if (l.kind !== 'added' || l.auto) return;
-    const end = l.text.trimEnd().length;
+    const end = l.text.slice(0, l.commentAt).trimEnd().length;
     const before = out.length;
     for (let col = l.text.length - l.text.trimStart().length; col < end; col++) {
       const char = l.text[col]!;

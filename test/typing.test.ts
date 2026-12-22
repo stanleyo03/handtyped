@@ -147,3 +147,9 @@ test('when waiting for the right key, a wrong one counts but does not advance', 
   assert.equal(result.textAccuracy, 1);
   assert.equal(result.finished, true);
 });
+
+test('a line ends where its filled-in comment starts', () => {
+  const t = targets([{ kind: 'added', text: 'a = {}  # why', commentAt: 8 }]);
+  assert.equal(t.map((x) => x.char).join(''), 'a = {}\n');
+  assert.deepEqual(t.at(-1), { line: 0, col: 6, char: '\n' });
+});

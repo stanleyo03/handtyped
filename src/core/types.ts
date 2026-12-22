@@ -5,6 +5,8 @@ export type DiffLine = {
   newNo?: number;
   /** Boilerplate: filled in for the user instead of typed. */
   auto?: boolean;
+  /** Where a comment after the code starts, if it is filled in. */
+  commentAt?: number;
 };
 
 export type Change = {

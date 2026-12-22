@@ -114,6 +114,52 @@ function bare(t: string, rules: Rules): string {
   return noStrings.slice(0, Math.min(noStrings.length, ...ends)).trim();
 }
 
+/** Markers that start a comment only at the start of a line. */
+const WHOLE_LINE = ['REM ', 'rem ', '::', '=begin'];
+
+/** Whether a marker found after `before` starts a comment, and not part of an address, a path or an expansion. */
+function canStart(marker: string, before: string): boolean {
+  if (WHOLE_LINE.includes(marker)) return false;
+  if (marker === '//') return !/[:(]$/.test(before);
+  if (marker === '/*') return !/[\w*./]$/.test(before);
+  return marker.startsWith('<') || /(^|\s)$/.test(before);
+}
+
+/** Finds the comment that a line of code ends with. `close` is set when it goes on over the next lines. */
+function trailingComment(text: string, rules: Rules): { at: number; close?: string } | null {
+  const quoted = /(["'`])(?:\\.|(?!\1).)*\1/y;
+  for (let i = 0; i < text.length; i++) {
+    const starts = (marker: string) => text.startsWith(marker, i);
+    if (starts('\\')) {
+      i++;
+      continue;
+    }
+    const long = rules.strings?.find(starts);
+    if (long) {
+      const end = text.indexOf(long, i + long.length);
+      if (end < 0) return null;
+      i = end + long.length - 1;
+      continue;
+    }
+    quoted.lastIndex = i;
+    if (quoted.test(text)) {
+      i = quoted.lastIndex - 1;
+      continue;
+    }
+    if (starts('`')) return null; // A string that goes on over the next lines.
+    const before = text.slice(0, i);
+    if (rules.line.some((p) => starts(p) && canStart(p, before))) return { at: i };
+    const block = rules.block.find(([open]) => starts(open) && canStart(open, before));
+    if (!block) continue;
+    const [open, close] = block;
+    const end = text.indexOf(close, i + open.length);
+    if (end < 0) return { at: i, close };
+    if (text.slice(end + close.length).trim() === '') return { at: i };
+    i = end + close.length - 1;
+  }
+  return null;
+}
+
 const depthOf = (t: string) => (t.match(/[({]/g)?.length ?? 0) - (t.match(/[)}]/g)?.length ?? 0);
 
 type Filled = 'comments' | 'imports' | 'boilerplate';
@@ -152,7 +198,7 @@ function step(text: string, mode: Mode, rules: Rules, previous: string | undefin
 /** A triple-quoted string is documentation at the top of a file or block, and data anywhere else. */
 const startsDocstring = (previous: string | undefined) => previous === undefined || previous.endsWith(':');
 
-/** Marks added lines that are filled in: blank lines, and comments, imports and boilerplate if `fillIn` says so. */
+/** Marks what is filled in on added lines: blank lines, and comments, imports and boilerplate if `fillIn` says so. */
 export function markAuto(lines: DiffLine[], languageId: string, fillIn: FillIn): DiffLine[] {
   const rules = RULES[languageId];
   let mode: Mode = { in: 'code' };
@@ -163,12 +209,19 @@ export function markAuto(lines: DiffLine[], languageId: string, fillIn: FillIn):
     if (lastNo !== undefined && l.newNo !== undefined && l.newNo !== lastNo + 1) mode = { in: 'code' };
     lastNo = l.newNo;
     let auto = l.text.trim() === '';
+    let commentAt: number | undefined;
     if (rules && !auto) {
       const result = step(l.text, mode, rules, previous);
       auto = result.is !== null && fillIn[result.is];
       if ((result.is === null || result.is === 'boilerplate') && mode.in !== 'comment') previous = bare(l.text.trim(), rules);
+      const hasCode = (mode.in === 'code' || mode.in === 'import') && result.is !== 'comments';
+      const comment = hasCode ? trailingComment(l.text, rules) : null;
       mode = result.next;
+      if (comment?.close && mode.in === 'code') mode = { in: 'comment', close: comment.close };
+      else if (comment && mode.in === 'string') mode = { in: 'code' }; // The quotes were in the comment.
+      if (comment && fillIn.comments && !auto) commentAt = comment.at;
     }
-    return l.kind === 'added' ? { ...l, auto } : l;
+    if (l.kind !== 'added') return l;
+    return commentAt === undefined ? { ...l, auto } : { ...l, auto, commentAt };
   });
 }

@@ -170,3 +170,47 @@ test('every language in the file checklist is recognised', () => {
     for (const pattern of patterns) assert.notEqual(languageOf(pattern), 'plaintext', `${label} ${pattern}`);
   }
 });
+
+/** The code the user has to type on each line, with `|` where a filled-in comment starts. */
+const shown = (lang: string, text: string[], change: Partial<typeof fillIn> = {}) =>
+  markAuto(text.map((t) => ({ kind: 'added' as const, text: t })), lang, { ...fillIn, ...change })
+    .map((l) => (l.auto ? '-' : l.commentAt === undefined ? l.text : `${l.text.slice(0, l.commentAt)}|`));
+
+test('a comment after code on the same line is filled in', () => {
+  const cases: [language: string, text: string, expected: string][] = [
+    ['python', 'test = {} # this initialized a dict', 'test = {} |'],
+    ['python', "s = 'it''s # not' + \"a \\\" # b\"  # it's", "s = 'it''s # not' + \"a \\\" # b\"  |"],
+    ['python', 'x = """a # b"""  # c', 'x = """a # b"""  |'],
+    ['typescript', 'a(); // why', 'a(); |'],
+    ['typescript', 'b(); /* c */', 'b(); |'],
+    ['typescript', 'f(/* it\'s */ b); // c', 'f(/* it\'s */ b); |'],
+    ['typescript', "get('https://x.y'); // c", "get('https://x.y'); |"],
+    ['typescript', String.raw`/https?:\/\//.test(u); // c`, String.raw`/https?:\/\//.test(u); |`],
+    ['rust', "fn f<'a>(s: &'a str) { // c", "fn f<'a>(s: &'a str) { |"],
+    ['sql', 'select 1; -- one', 'select 1; |'],
+    ['shell', 'echo "${#a}" # length', 'echo "${#a}" |'],
+    ['css', '.a { color: red; } /* c */', '.a { color: red; } |'],
+    ['html', '<p>x</p> <!-- c -->', '<p>x</p> |'],
+  ];
+  for (const [language, text, expected] of cases) assert.deepEqual(shown(language, [text]), [expected], text);
+});
+
+test('code that only resembles a comment is typed', () => {
+  const cases: [language: string, ...text: string[]][] = [
+    ['python', "color = '#fff'"], ['python', 'x = """ # text', 'more # text', '"""'],
+    ['typescript', 'const u = `http://x //y'], ['typescript', 'f(/* a */ b);'], ['typescript', "glob('src/**/*.ts');"],
+    ['shell', 'echo $# ${a#b}'], ['ruby', 'puts "#{a} # b"'], ['css', 'a { background: url(//x.y/a.png); }'],
+    ['css', 'a { background: url(http://x.y/a.png); }'], ['bat', 'echo rem x'], ['sql', "select '-- a';"], ['unknown', 'a # b'],
+  ];
+  for (const [language, ...text] of cases) assert.deepEqual(shown(language, text), text, text[0]);
+});
+
+test('a comment that starts after code can go on over the next lines', () => {
+  assert.deepEqual(shown('typescript', ['a(); /* one', 'two */', 'b();']), ['a(); |', '-', 'b();']);
+});
+
+test('comments after code follow the settings', () => {
+  assert.deepEqual(shown('python', ['x = 1  # c'], { comments: false }), ['x = 1  # c']);
+  assert.deepEqual(shown('python', ['import a  # c'], { imports: false }), ['import a  |']);
+  assert.deepEqual(shown('python', ['import a  # c']), ['-']);
+});
