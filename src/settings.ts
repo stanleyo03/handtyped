@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { type Preferences, readPreferences } from './core/preferences.ts';
 
-const config = () => vscode.workspace.getConfiguration('typecode');
+const config = () => vscode.workspace.getConfiguration('handtyped');
 
 export const preferences = (): Preferences => readPreferences((key) => config().get(key));
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addHook, hasHook, removeHook } from '../src/core/hookConfig.ts';
 
-const SCRIPT = '/store/typecode-hook.mjs';
+const SCRIPT = '/store/handtyped-hook.mjs';
 const ours = (script = SCRIPT) => ({
   matcher: 'Edit|Write',
   hooks: [{
@@ -34,7 +34,7 @@ test('keeps other settings and hooks', () => {
 });
 
 test('adding again replaces the old entry', () => {
-  const twice = addHook(addHook(null, 'C:\\old\\typecode-hook.mjs'), SCRIPT);
+  const twice = addHook(addHook(null, 'C:\\old\\handtyped-hook.mjs'), SCRIPT);
   assert.deepEqual(JSON.parse(twice).hooks, { PreToolUse: [ours(), shell()], SessionStart: [session()] });
 });
 
@@ -61,4 +61,11 @@ test('hasHook tells enabled projects from others', () => {
   assert.equal(hasHook(JSON.stringify({ hooks: { PreToolUse: [ours()] } })), true);
   assert.equal(hasHook('{"hooks":{"PreToolUse":[{"hooks":[{"command":"x"}]}]}}'), false);
   assert.equal(hasHook('{}'), false);
+});
+
+test('a hook from when the extension was called TypeCode is replaced, not kept beside the new one', () => {
+  const old = addHook(null, SCRIPT).replaceAll('handtyped-hook.mjs', 'typecode-hook.mjs');
+  assert.ok(hasHook(old));
+  assert.equal(addHook(old, SCRIPT), addHook(null, SCRIPT));
+  assert.deepEqual(JSON.parse(removeHook(old)), JSON.parse(removeHook(addHook(null, SCRIPT))));
 });

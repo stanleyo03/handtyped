@@ -1,4 +1,4 @@
-/** Whether TypeCode is paused. Compares clock times, because timers stand still while the computer sleeps. */
+/** Whether Handtyped is paused. Compares clock times, because timers stand still while the computer sleeps. */
 export class Snooze {
   private readonly now: () => number;
   private end: number | undefined;

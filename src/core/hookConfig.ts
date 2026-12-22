@@ -23,7 +23,9 @@ function parse(json: string | null): Settings {
   return value as Settings;
 }
 
-const isOurs = (h: Hook) => Array.isArray(h?.args) && h.args.some((a) => /[\\/]typecode-hook\.mjs$/.test(String(a)));
+// The extension used to be called TypeCode.
+const isOurs = (h: Hook) =>
+  Array.isArray(h?.args) && h.args.some((a) => /[\\/](handtyped|typecode)-hook\.mjs$/.test(String(a)));
 
 function withoutOurs(groups: Group[]): Group[] {
   return groups.flatMap((g) => {

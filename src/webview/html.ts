@@ -23,7 +23,7 @@ const themeOptions = [{ id: 'vscode', label: 'Match VS Code' }, ...THEMES]
   .map(({ id, label }) => `<option value="${id}">${label}</option>`)
   .join('');
 
-export const pageHtml = (options: PageOptions): string => page('TypeCode', `<header id="header" hidden>
+export const pageHtml = (options: PageOptions): string => page('Handtyped', `<header id="header" hidden>
   <div class="title"><h1 id="path"></h1><span id="notes"></span>
     <div class="controls">
       <span id="comment-status" role="status"></span>
@@ -83,7 +83,7 @@ export const pageHtml = (options: PageOptions): string => page('TypeCode', `<hea
   <button id="leave" class="secondary"></button>
 </section>`, options);
 
-export const progressHtml = (options: PageOptions): string => page('TypeCode Progress', `<main id="progress-page">
+export const progressHtml = (options: PageOptions): string => page('Handtyped Progress', `<main id="progress-page">
   <h1>Your progress</h1>
   <p id="no-history" hidden>Finish typing a change, and your speed, accuracy and streak will show up here.</p>
   <div id="history" hidden>

@@ -1,11 +1,12 @@
 {
-  "name": "typecode",
-  "displayName": "TypeCode",
+  "name": "handtyped",
+  "displayName": "Handtyped",
   "description": "Type the code your AI agent proposes before it lands, and learn it as you go.",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "publisher": "typecode",
+  "icon": "images/icon.png",
+  "publisher": "stanleyo03",
   "type": "module",
   "engines": {
     "vscode": "^1.100.0"
@@ -24,59 +25,59 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "TypeCode changes Claude Code settings and runs Claude Code."
+      "description": "Handtyped changes Claude Code settings and runs Claude Code."
     },
     "virtualWorkspaces": false
   },
   "contributes": {
     "commands": [
       {
-        "command": "typecode.enable",
-        "category": "TypeCode",
+        "command": "handtyped.enable",
+        "category": "Handtyped",
         "title": "Enable for This Workspace"
       },
       {
-        "command": "typecode.disable",
-        "category": "TypeCode",
+        "command": "handtyped.disable",
+        "category": "Handtyped",
         "title": "Disable for This Workspace"
       },
       {
-        "command": "typecode.chooseFiles",
-        "category": "TypeCode",
+        "command": "handtyped.chooseFiles",
+        "category": "Handtyped",
         "title": "Choose Files to Type"
       },
       {
-        "command": "typecode.show",
-        "category": "TypeCode",
+        "command": "handtyped.show",
+        "category": "Handtyped",
         "title": "Show Current Change"
       },
       {
-        "command": "typecode.snooze",
-        "category": "TypeCode",
+        "command": "handtyped.snooze",
+        "category": "Handtyped",
         "title": "Snooze"
       },
       {
-        "command": "typecode.resume",
-        "category": "TypeCode",
+        "command": "handtyped.resume",
+        "category": "Handtyped",
         "title": "Resume"
       },
       {
-        "command": "typecode.progress",
-        "category": "TypeCode",
+        "command": "handtyped.progress",
+        "category": "Handtyped",
         "title": "Show Progress"
       }
     ],
     "configuration": {
-      "title": "TypeCode",
+      "title": "Handtyped",
       "properties": {
-        "typecode.minAccuracy": {
+        "handtyped.minAccuracy": {
           "type": "number",
           "default": 90,
           "minimum": 0,
           "maximum": 100,
           "markdownDescription": "Accuracy, in percent, needed to apply a change."
         },
-        "typecode.exclude": {
+        "handtyped.exclude": {
           "type": "array",
           "items": {
             "type": "string"
@@ -89,21 +90,21 @@
             "*.yaml",
             "*.txt"
           ],
-          "markdownDescription": "Files you do not have to type. The command **TypeCode: Choose Files to Type** edits this for you. `*` matches within a name and `**` across folders. Patterns without a slash match the file name anywhere."
+          "markdownDescription": "Files you do not have to type. The command **Handtyped: Choose Files to Type** edits this for you. `*` matches within a name and `**` across folders. Patterns without a slash match the file name anywhere."
         },
-        "typecode.claudePath": {
+        "handtyped.claudePath": {
           "type": "string",
           "default": "claude",
           "scope": "machine",
           "markdownDescription": "Claude Code program used for comments, questions and explanations."
         },
-        "typecode.explainModel": {
+        "handtyped.explainModel": {
           "type": "string",
           "default": "haiku",
           "scope": "machine",
           "markdownDescription": "Claude model used for comments, questions and explanations, such as `haiku` or `sonnet`."
         },
-        "typecode.fillIn": {
+        "handtyped.fillIn": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -154,13 +155,13 @@
           },
           "markdownDescription": "What is filled in for you instead of typed. Applies from the next change."
         },
-        "typecode.maxLines": {
+        "handtyped.maxLines": {
           "type": "integer",
           "default": 0,
           "minimum": 0,
           "markdownDescription": "Most lines you type in one change. The lines after that are filled in. `0` means no limit. Applies from the next change."
         },
-        "typecode.onMistake": {
+        "handtyped.onMistake": {
           "type": "string",
           "enum": [
             "continue",
@@ -173,7 +174,7 @@
           "default": "continue",
           "markdownDescription": "What happens when you press a wrong key."
         },
-        "typecode.comments": {
+        "handtyped.comments": {
           "type": "string",
           "enum": [
             "none",
@@ -188,7 +189,7 @@
           "default": "default",
           "markdownDescription": "Comments shown above the code while you type. They are written by Claude, count towards your usage, and are never saved to your files."
         },
-        "typecode.theme": {
+        "handtyped.theme": {
           "type": "string",
           "enum": [
             "vscode",
@@ -217,12 +218,12 @@
           "default": "vscode",
           "markdownDescription": "Colours of the typing tab and the progress page."
         },
-        "typecode.syntaxHighlighting": {
+        "handtyped.syntaxHighlighting": {
           "type": "boolean",
           "default": true,
           "markdownDescription": "Colour code by its syntax. Code you have not typed yet is shown in a faded version."
         },
-        "typecode.quickCheck": {
+        "handtyped.quickCheck": {
           "type": "boolean",
           "default": true,
           "markdownDescription": "Ask one short question about a change after you finish it. You can always skip it. Claude writes the questions, which counts towards your usage."

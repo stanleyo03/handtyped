@@ -21,7 +21,7 @@ export class ProgressPanel implements vscode.Disposable {
   open(): void {
     if (this.panel) return this.panel.reveal();
     this.panel = createPage(this.extensionUri, {
-      type: 'typecode.progress', title: 'TypeCode Progress', script: 'progress.js', html: progressHtml, preserveFocus: false,
+      type: 'handtyped.progress', title: 'Handtyped Progress', script: 'progress.js', html: progressHtml, preserveFocus: false,
     });
     this.panel.onDidDispose(() => (this.panel = undefined));
     this.panel.webview.onDidReceiveMessage((message: FromProgress) => (message.type === 'clear' ? this.clear() : this.refresh()));
@@ -37,7 +37,7 @@ export class ProgressPanel implements vscode.Disposable {
       const summary = summarize(await this.history.read(), Date.now());
       await this.panel?.webview.postMessage({ type: 'summary', summary, theme: preferences().theme } satisfies ToProgress);
     } catch (error) {
-      void vscode.window.showErrorMessage(`TypeCode could not read your progress: ${(error as Error).message}`);
+      void vscode.window.showErrorMessage(`Handtyped could not read your progress: ${(error as Error).message}`);
     }
   }
 
@@ -50,7 +50,7 @@ export class ProgressPanel implements vscode.Disposable {
     try {
       await this.history.clear();
     } catch (error) {
-      void vscode.window.showErrorMessage(`TypeCode could not clear your progress: ${(error as Error).message}`);
+      void vscode.window.showErrorMessage(`Handtyped could not clear your progress: ${(error as Error).message}`);
     }
   }
 }

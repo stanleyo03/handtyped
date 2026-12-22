@@ -23,7 +23,7 @@ export class History {
     } catch (error) {
       if (this.warned) return;
       this.warned = true;
-      void vscode.window.showWarningMessage(`TypeCode could not save your progress: ${(error as Error).message}`);
+      void vscode.window.showWarningMessage(`Handtyped could not save your progress: ${(error as Error).message}`);
     }
   }
 

@@ -1,5 +1,5 @@
 :root {
-  /* Every colour, taken from the VS Code theme. TypeCode's own themes replace them on the body. */
+  /* Every colour, taken from the VS Code theme. Handtyped's own themes replace them on the body. */
   --bg: var(--vscode-editor-background);
   --ink: var(--vscode-editor-foreground);
   --ghost: color-mix(in srgb, var(--ink) 58%, var(--bg));

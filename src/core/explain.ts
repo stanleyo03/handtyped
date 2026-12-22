@@ -100,7 +100,7 @@ export function run(command: string, args: string[], stdin: string, { signal, ti
     child.stderr!.setEncoding('utf8').on('data', (d) => (err += d));
     child.on('error', () => {
       finish();
-      reject(new Error(`Could not start "${command}". Set typecode.claudePath to the full path of Claude Code.`));
+      reject(new Error(`Could not start "${command}". Set handtyped.claudePath to the full path of Claude Code.`));
     });
     child.on('close', (code) => {
       finish();

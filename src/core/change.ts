@@ -22,7 +22,7 @@ export function parseShellInput(raw: unknown): ShellInput | null {
   return (tool === 'Bash' || tool === 'PowerShell') && typeof command === 'string' ? { tool, command, cwd } : null;
 }
 
-/** Validates what Claude Code sent. Null means malformed, or a tool TypeCode does not handle. */
+/** Validates what Claude Code sent. Null means malformed, or a tool Handtyped does not handle. */
 export function parseHookInput(raw: unknown): HookInput | null {
   if (!isObject(raw) || !isObject(raw.tool_input)) return null;
   const { session_id: sessionId, cwd, tool_name: tool } = raw;

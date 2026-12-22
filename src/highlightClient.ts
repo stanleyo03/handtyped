@@ -34,9 +34,9 @@ export class HighlightClient {
   }
 
   dispose(): void {
-    this.waiting?.reject(new Error('TypeCode was closed.'));
+    this.waiting?.reject(new Error('Handtyped was closed.'));
     this.waiting = undefined;
-    this.stop(new Error('TypeCode was closed.'));
+    this.stop(new Error('Handtyped was closed.'));
   }
 
   private next(): void {

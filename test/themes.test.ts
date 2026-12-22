@@ -5,7 +5,7 @@ import { contrast, shades } from '../src/core/color.ts';
 import { THEMES, TOKENS } from '../src/core/themes.ts';
 
 test('the theme setting offers VS Code and every theme, in order', () => {
-  const setting = JSON.parse(fs.readFileSync('package.json', 'utf8')).contributes.configuration.properties['typecode.theme'];
+  const setting = JSON.parse(fs.readFileSync('package.json', 'utf8')).contributes.configuration.properties['handtyped.theme'];
   assert.deepEqual(setting.enum, ['vscode', ...THEMES.map((t) => t.id)]);
   assert.deepEqual(setting.enumItemLabels, ['Match VS Code', ...THEMES.map((t) => t.label)]);
 });

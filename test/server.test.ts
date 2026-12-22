@@ -10,15 +10,15 @@ import { addHook, hasHook } from '../src/core/hookConfig.ts';
 import type { Decision } from '../src/core/queue.ts';
 import { startServer } from '../src/server.ts';
 
-const HOOK = path.resolve('src/hook/typecode-hook.ts');
-const OFFLINE = /Open this project in VS Code with TypeCode enabled, or run TypeCode: Disable for This Workspace/;
+const HOOK = path.resolve('src/hook/handtyped-hook.ts');
+const OFFLINE = /Open this project in VS Code with Handtyped enabled, or run Handtyped: Disable for This Workspace/;
 
 function setup(t: TestContext) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'typecode-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'handtyped-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const project = path.join(home, 'project');
   fs.mkdirSync(project);
-  return { home, project, instanceDir: path.join(home, '.typecode', 'instances') };
+  return { home, project, instanceDir: path.join(home, '.handtyped', 'instances') };
 }
 
 async function serve(t: TestContext, s: ReturnType<typeof setup>, handle: (raw: unknown, signal: AbortSignal) => Promise<Decision>) {
@@ -186,8 +186,8 @@ test('hook tells Claude how to change code when a session starts', async (t) => 
   assert.match(output?.additionalContext ?? '', /Write or Edit/);
 });
 
-const BUILT_HOOK = path.resolve('dist/typecode-hook.mjs');
-const EXTENSION_ID = 'typecode.typecode';
+const BUILT_HOOK = path.resolve('dist/handtyped-hook.mjs');
+const EXTENSION_ID = 'stanleyo03.handtyped';
 
 /** The hook as it is set up in a project, with the extension installed in its own folder. */
 function installed(t: TestContext) {
@@ -200,7 +200,7 @@ function installed(t: TestContext) {
     return folder;
   };
   const folder = addVersion('0.1.0');
-  const script = path.join(s.home, 'typecode-hook.mjs');
+  const script = path.join(s.home, 'handtyped-hook.mjs');
   fs.copyFileSync(BUILT_HOOK, script);
   fs.writeFileSync(path.join(s.home, 'installed.json'), JSON.stringify({ id: EXTENSION_ID, folder }));
   const settings = path.join(s.project, '.claude', 'settings.local.json');

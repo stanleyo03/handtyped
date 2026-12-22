@@ -8,7 +8,7 @@ import { DEFAULTS, type Preferences } from '../src/core/preferences.ts';
 import { ChangeQueue } from '../src/core/queue.ts';
 
 function setup(t: TestContext, exclude: string[] = [], preferences: Partial<Preferences> = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'typecode-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'handtyped-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const queue = new ChangeQueue();
   const handle = createHandler({ queue, folders: () => [root], preferences: () => ({ ...DEFAULTS, exclude, ...preferences }) });
@@ -36,7 +36,7 @@ test('a rejection tells Claude who rejected it and why', async (t) => {
   await tick();
   queue.reject(queue.current()!.id, 'use a map');
   assert.deepEqual(await decision, {
-    type: 'deny', reason: 'The user rejected this change in TypeCode. Their reason: use a map',
+    type: 'deny', reason: 'The user rejected this change in Handtyped. Their reason: use a map',
   });
 });
 
@@ -73,7 +73,7 @@ test('a retry is allowed only while the file is unchanged', async (t) => {
 });
 
 // Claude Code checks an edit before running hooks, so one that reaches us would be applied.
-test('an edit TypeCode cannot match is blocked, not let through untyped', async (t) => {
+test('an edit Handtyped cannot match is blocked, not let through untyped', async (t) => {
   const { root, queue, send } = setup(t);
   const file_path = path.join(root, 'q.ts');
   fs.writeFileSync(file_path, 'say(“hi”);\n');

@@ -8,7 +8,7 @@ const read = (values: Record<string, unknown>) => readPreferences((key) => value
 test('missing settings give the defaults, which match package.json', () => {
   assert.deepEqual(read({}), DEFAULTS);
   const { properties } = JSON.parse(fs.readFileSync('package.json', 'utf8')).contributes.configuration;
-  for (const [key, value] of Object.entries(DEFAULTS)) assert.deepEqual(properties[`typecode.${key}`].default, value, key);
+  for (const [key, value] of Object.entries(DEFAULTS)) assert.deepEqual(properties[`handtyped.${key}`].default, value, key);
 });
 
 test('valid settings are used', () => {

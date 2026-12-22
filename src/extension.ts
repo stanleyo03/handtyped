@@ -20,7 +20,7 @@ import { preferences, savePreference } from './settings.ts';
 
 const MINUTE_MS = 60_000;
 const SNOOZE_CHECK_MS = 5_000;
-const HOOK_FILE = 'typecode-hook.mjs';
+const HOOK_FILE = 'handtyped-hook.mjs';
 let server: Server | undefined;
 
 const openFolders = () => (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
@@ -36,13 +36,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (snooze.active()) {
       const until = snooze.until();
       const time = until === null ? '' : ` until ${new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-      status.text = `$(debug-pause) TypeCode snoozed${time}`;
+      status.text = `$(debug-pause) Handtyped snoozed${time}`;
       status.tooltip = 'Claude Code applies changes itself. Click to resume.';
-      status.command = 'typecode.resume';
+      status.command = 'handtyped.resume';
       return status.show();
     }
     const count = queue.size();
-    status.command = 'typecode.show';
+    status.command = 'handtyped.show';
     status.tooltip = 'Show the change waiting to be typed';
     status.text = `$(keyboard) ${count} ${count === 1 ? 'change' : 'changes'} to type`;
     if (count > 0) status.show();
@@ -64,7 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         { label: '1 hour', ms: 60 * MINUTE_MS },
         { label: 'Until VS Code closes', ms: null },
       ],
-      { title: 'Snooze TypeCode', placeHolder: 'Claude Code will apply changes itself, including any waiting now' },
+      { title: 'Snooze Handtyped', placeHolder: 'Claude Code will apply changes itself, including any waiting now' },
     );
     if (!picked) return;
     snooze.start(picked.ms);
@@ -83,7 +83,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       try {
         await run();
       } catch (error) {
-        void vscode.window.showErrorMessage(`TypeCode: ${(error as Error).message}`);
+        void vscode.window.showErrorMessage(`Handtyped: ${(error as Error).message}`);
       }
     });
   context.subscriptions.push(
@@ -91,16 +91,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     progress,
     status,
     { dispose: () => clearInterval(waking) },
-    command('typecode.show', () => panel.open()),
-    command('typecode.enable', () => enable(context)),
-    command('typecode.disable', disable),
-    command('typecode.chooseFiles', chooseFiles),
-    command('typecode.snooze', startSnooze),
-    command('typecode.resume', resume),
-    command('typecode.progress', () => progress.open()),
+    command('handtyped.show', () => panel.open()),
+    command('handtyped.enable', () => enable(context)),
+    command('handtyped.disable', disable),
+    command('handtyped.chooseFiles', chooseFiles),
+    command('handtyped.snooze', startSnooze),
+    command('handtyped.resume', resume),
+    command('handtyped.progress', () => progress.open()),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (THEME_SETTINGS.some((key) => e.affectsConfiguration(key))) panel.recolor();
-      if (!e.affectsConfiguration('typecode')) return;
+      if (!e.affectsConfiguration('handtyped')) return;
       const { exclude } = preferences();
       queue.release((change) => isExcluded(change.path, exclude));
       panel.refresh();
@@ -115,7 +115,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   for (const folder of openFolders()) await refreshSettings(settingsFile(folder), hook);
   server = await startServer({
     folders: openFolders(),
-    instanceDir: path.join(os.homedir(), '.typecode', 'instances'),
+    instanceDir: path.join(os.homedir(), '.handtyped', 'instances'),
     handle: createHandler({
       queue,
       folders: openFolders,
@@ -148,7 +148,7 @@ async function refreshSettings(file: string, hook: string): Promise<void> {
     const updated = addHook(current, hook);
     if (updated !== current) await fs.writeFile(file, updated);
   } catch (error) {
-    void vscode.window.showWarningMessage(`TypeCode: ${(error as Error).message}`);
+    void vscode.window.showWarningMessage(`Handtyped: ${(error as Error).message}`);
   }
 }
 
@@ -180,7 +180,7 @@ async function enable(context: vscode.ExtensionContext): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, updated);
   void vscode.window.showInformationMessage(
-    'TypeCode is on for this project. Code that Claude Code proposes will open here for you to type.',
+    'Handtyped is on for this project. Code that Claude Code proposes will open here for you to type.',
   );
 }
 
@@ -202,5 +202,5 @@ async function disable(): Promise<void> {
   if (!file) return;
   const current = await read(file);
   if (current !== null) await fs.writeFile(file, removeHook(current));
-  void vscode.window.showInformationMessage('TypeCode is off for this project. Claude Code edits files directly again.');
+  void vscode.window.showInformationMessage('Handtyped is off for this project. Claude Code edits files directly again.');
 }

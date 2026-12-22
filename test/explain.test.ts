@@ -24,7 +24,7 @@ test('a program that prints its error to stdout is still reported', async () => 
 
 test('a missing program says which setting to change', async () => {
   const opts = { signal: new AbortController().signal, timeoutMs: 1000 };
-  await assert.rejects(run('no-such-claude', [], '', opts), /Could not start "no-such-claude".*typecode\.claudePath/);
+  await assert.rejects(run('no-such-claude', [], '', opts), /Could not start "no-such-claude".*handtyped\.claudePath/);
 });
 
 test('slow answers time out', async () => {

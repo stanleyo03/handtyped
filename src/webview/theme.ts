@@ -1,6 +1,6 @@
 import { findTheme, TOKENS } from '../core/themes.ts';
 
-/** Sets the colours of a TypeCode theme, or clears them so that the VS Code theme shows through. */
+/** Sets the colours of a Handtyped theme, or clears them so that the VS Code theme shows through. */
 export function applyTheme(id: string): void {
   const theme = findTheme(id);
   const { style, dataset } = document.body;

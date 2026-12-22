@@ -21,7 +21,7 @@ import { createPage } from './webviewPage.ts';
 const EXPLAIN_TIMEOUT_MS = 60_000;
 const COMMENTS_TIMEOUT_MS = 120_000;
 const CHECK_TIMEOUT_MS = 120_000;
-const SNOOZED = 'TypeCode is snoozed, so Claude Code applies changes itself. Click the status bar to resume.';
+const SNOOZED = 'Handtyped is snoozed, so Claude Code applies changes itself. Click the status bar to resume.';
 /** Shorter changes rarely hold anything worth asking about. */
 const CHECK_LINES = 3;
 
@@ -68,7 +68,7 @@ export class TypingPanel implements vscode.Disposable {
       this.panel.reveal(undefined, preserveFocus);
       return;
     }
-    const panel = createPage(this.extensionUri, { type: 'typecode', title: 'TypeCode', script: 'webview.js', html: pageHtml, preserveFocus });
+    const panel = createPage(this.extensionUri, { type: 'handtyped', title: 'Handtyped', script: 'webview.js', html: pageHtml, preserveFocus });
     this.panel = panel;
     panel.onDidDispose(() => {
       this.panel = undefined;
@@ -219,7 +219,7 @@ export class TypingPanel implements vscode.Disposable {
     try {
       await saving;
     } catch (error) {
-      void vscode.window.showErrorMessage(`TypeCode could not save this setting: ${(error as Error).message}`);
+      void vscode.window.showErrorMessage(`Handtyped could not save this setting: ${(error as Error).message}`);
       this.sendCurrent(); // Puts the tab's controls back to what is really set.
     }
   }
@@ -229,7 +229,7 @@ export class TypingPanel implements vscode.Disposable {
     const { pattern, label } = skipPattern(change.path);
     await savePreference('exclude', [...preferences().exclude, pattern]);
     const undo = await vscode.window.showInformationMessage(
-      `You will not be asked to type ${label} any more. To change this, run TypeCode: Choose Files to Type.`,
+      `You will not be asked to type ${label} any more. To change this, run Handtyped: Choose Files to Type.`,
       'Undo',
     );
     if (undo) await savePreference('exclude', preferences().exclude.filter((p) => p !== pattern));
@@ -246,7 +246,7 @@ export class TypingPanel implements vscode.Disposable {
       return this.sendCurrent();
     }
     if (message.type === 'snooze' || message.type === 'openProgress') {
-      void vscode.commands.executeCommand(message.type === 'snooze' ? 'typecode.snooze' : 'typecode.progress');
+      void vscode.commands.executeCommand(message.type === 'snooze' ? 'handtyped.snooze' : 'handtyped.progress');
       return;
     }
     if (message.type === 'setTheme') {
@@ -265,7 +265,7 @@ export class TypingPanel implements vscode.Disposable {
       return this.sendCurrent();
     }
     if (message.type === 'openSettings') {
-      void vscode.commands.executeCommand('workbench.action.openSettings', '@ext:typecode.typecode');
+      void vscode.commands.executeCommand('workbench.action.openSettings', '@ext:stanleyo03.handtyped');
       return;
     }
     if (message.type === 'setComments') {

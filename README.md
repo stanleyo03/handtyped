@@ -1,18 +1,18 @@
-# TypeCode
+# Handtyped
 
 Type the code your AI agent proposes before it lands, and learn it as you go.
 
-When Claude Code wants to change a file, TypeCode opens the change in VS Code and Claude waits. You type the new code over grey text, like a typing test, and the change is applied once you finish with at least 90% accuracy. Your typos never reach your files: Claude applies its own version.
+When Claude Code wants to change a file, Handtyped opens the change in VS Code and Claude waits. You type the new code over grey text, like a typing test, and the change is applied once you finish with at least 90% accuracy. Your typos never reach your files: Claude applies its own version.
 
 ## Set up
 
 You need VS Code 1.100 or later, Claude Code 2.1.295 or later, and [Node.js](https://nodejs.org) 18 or later on your PATH.
 
 1. Install the extension and open your project in VS Code.
-2. Run **TypeCode: Enable for This Workspace** from the Command Palette.
+2. Run **Handtyped: Enable for This Workspace** from the Command Palette.
 3. Ask Claude Code for a change, in any terminal.
 
-Enabling adds hooks to `.claude/settings.local.json`. That file holds a path from your computer, so keep it out of version control. **TypeCode: Disable for This Workspace** removes them again. If you uninstall the extension without doing that, each project cleans itself up the next time Claude Code is used there.
+Enabling adds hooks to `.claude/settings.local.json`. That file holds a path from your computer, so keep it out of version control. **Handtyped: Disable for This Workspace** removes them again. If you uninstall the extension without doing that, each project cleans itself up the next time Claude Code is used there.
 
 ## Typing a change
 
@@ -25,9 +25,9 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 - Code has the syntax colours of your VS Code theme. They are faded until you type them.
 - **Theme** changes the colours of the tab. **Match VS Code** is the default.
 - After a change of three lines or more, a **quick check** may ask one question about it. The change is already applied, and you can skip the question with Esc. Claude writes it, which counts towards your usage.
-- **Snooze** pauses TypeCode for this window. Until it ends, Claude Code applies changes itself. Click the status bar to resume.
-- **TypeCode: Show Progress** shows your speed, accuracy and streak. The history stays on your computer and never includes code or file names.
-- **Skip .css files** (or whatever the file is) lets Claude Code apply that kind of file itself, now and in future. **TypeCode: Choose Files to Type** shows the full list.
+- **Snooze** pauses Handtyped for this window. Until it ends, Claude Code applies changes itself. Click the status bar to resume.
+- **Handtyped: Show Progress** shows your speed, accuracy and streak. The history stays on your computer and never includes code or file names.
+- **Skip .css files** (or whatever the file is) lets Claude Code apply that kind of file itself, now and in future. **Handtyped: Choose Files to Type** shows the full list.
 - **Reject** sends the change back to Claude with your reason.
 - You can close the tab and come back through the status bar. What you typed is kept until VS Code closes.
 
@@ -35,21 +35,21 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 
 | Setting | Default | |
 |---|---|---|
-| `typecode.minAccuracy` | `90` | Accuracy needed to apply a change |
-| `typecode.comments` | `default` | Comments while you type: `none`, `default` or `verbose` |
-| `typecode.fillIn` | imports, comments, boilerplate | What is filled in for you. You can add semicolons, commas, brackets and quotes |
-| `typecode.maxLines` | `0` | Most lines you type per change; the rest is filled in. `0` means no limit |
-| `typecode.onMistake` | `continue` | `continue` marks a wrong key red and moves on, `wait` holds the cursor until you press the right one |
-| `typecode.theme` | `vscode` | Colours of the typing tab and the progress page |
-| `typecode.syntaxHighlighting` | `true` | Colour code by its syntax |
-| `typecode.quickCheck` | `true` | Ask one question after a change |
-| `typecode.exclude` | `*.md`, `*.json`, `*.lock`, `*.yml`, `*.yaml`, `*.txt` | Files you do not have to type |
-| `typecode.claudePath` | `claude` | Claude Code program used for comments, questions and explanations |
-| `typecode.explainModel` | `haiku` | Model used for comments, questions and explanations |
+| `handtyped.minAccuracy` | `90` | Accuracy needed to apply a change |
+| `handtyped.comments` | `default` | Comments while you type: `none`, `default` or `verbose` |
+| `handtyped.fillIn` | imports, comments, boilerplate | What is filled in for you. You can add semicolons, commas, brackets and quotes |
+| `handtyped.maxLines` | `0` | Most lines you type per change; the rest is filled in. `0` means no limit |
+| `handtyped.onMistake` | `continue` | `continue` marks a wrong key red and moves on, `wait` holds the cursor until you press the right one |
+| `handtyped.theme` | `vscode` | Colours of the typing tab and the progress page |
+| `handtyped.syntaxHighlighting` | `true` | Colour code by its syntax |
+| `handtyped.quickCheck` | `true` | Ask one question after a change |
+| `handtyped.exclude` | `*.md`, `*.json`, `*.lock`, `*.yml`, `*.yaml`, `*.txt` | Files you do not have to type |
+| `handtyped.claudePath` | `claude` | Claude Code program used for comments, questions and explanations |
+| `handtyped.explainModel` | `haiku` | Model used for comments, questions and explanations |
 
 ## Limits
 
-- Claude is told to change code only with its edit tools, and shell commands that write code into the project are blocked. TypeCode recognises them by reading the command, so an unusual one, such as a script that changes files it does not name, can still get through.
+- Claude is told to change code only with its edit tools, and shell commands that write code into the project are blocked. Handtyped recognises them by reading the command, so an unusual one, such as a script that changes files it does not name, can still get through.
 - Notebook edits are not caught.
 - If VS Code is closed, edits in an enabled project are blocked, including files you excluded.
 - Only Claude Code is supported.
@@ -68,3 +68,5 @@ Press F5 in VS Code to try the extension in a new window.
 ## Licence
 
 [MIT](LICENSE)
+
+Handtyped is an independent project, not affiliated with or endorsed by Anthropic.

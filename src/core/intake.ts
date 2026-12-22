@@ -13,11 +13,11 @@ export type IntakeOptions = { queue: ChangeQueue; folders(): string[]; preferenc
 
 /** Claude Code matches some text loosely, such as curly quotes. It would apply this edit, so passing it on is not safe. */
 const MISMATCH =
-  'TypeCode could not find the exact old_string once in this file, so the edit was blocked. ' +
+  'Handtyped could not find the exact old_string once in this file, so the edit was blocked. ' +
   'Read the file again and retry with text copied exactly, including quote characters.';
 
 const shellReason = (files: string[]) =>
-  `TypeCode blocked this command because it looks like it writes code to ${files.join(', ')}. ` +
+  `Handtyped blocked this command because it looks like it writes code to ${files.join(', ')}. ` +
   'The user is learning by typing each change, so code in this project must go through the Write or Edit tool, ' +
   'which lets them do that. Make the change with those tools. Do not look for another way to write the files. ' +
   'If the command also does something else, run that part separately.';
@@ -42,7 +42,7 @@ export function createHandler({ queue, folders, preferences, snoozed = () => fal
       return written.length > 0 ? { type: 'deny', reason: shellReason(written) } : { type: 'pass' };
     }
     const input = parseHookInput(raw);
-    if (!input) return { type: 'deny', reason: 'TypeCode could not read this edit, so it was blocked.' };
+    if (!input) return { type: 'deny', reason: 'Handtyped could not read this edit, so it was blocked.' };
     const call = { ...input.call, path: path.resolve(input.cwd, input.call.path) };
     const folder = folderOf(folders(), call.path);
     if (!folder) return { type: 'pass' };
@@ -72,7 +72,7 @@ export function createHandler({ queue, folders, preferences, snoozed = () => fal
     const decision = await queue.add(change, retryKey, signal);
     if (decision.type !== 'deny') return decision;
     const why = decision.reason ? `Their reason: ${decision.reason}` : 'Ask what they would like instead.';
-    return { type: 'deny', reason: `The user rejected this change in TypeCode. ${why}` };
+    return { type: 'deny', reason: `The user rejected this change in Handtyped. ${why}` };
   };
 }
 

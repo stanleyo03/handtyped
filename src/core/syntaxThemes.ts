@@ -16,7 +16,7 @@ function syntax(roles: Roles): SyntaxTheme {
   };
 }
 
-/** Syntax colours for the themes that are TypeCode's own. The background and plain text come from the theme. */
+/** Syntax colours for the themes that are Handtyped's own. The background and plain text come from the theme. */
 export const OWN_SYNTAX: Record<string, SyntaxTheme> = {
   terminal: syntax({ comment: '#4f9d62', string: '#d7f77a', number: '#ffc24d', keyword: '#33e0b0', name: '#c8ffd6', type: '#8fe8ff' }),
   blueprint: syntax({ comment: '#8aa8dc', string: '#b8f0a8', number: '#ffb38a', keyword: '#ffd84d', name: '#8fd3ff', type: '#d9c2ff' }),

@@ -17,13 +17,13 @@ type Instance = { port: number; token: string; folders: string[] };
 const OFFLINE: Decision = {
   type: 'deny',
   reason:
-    'TypeCode blocked this edit because no VS Code window could show it. Ask the user to: ' +
-    'Open this project in VS Code with TypeCode enabled, or run TypeCode: Disable for This Workspace. ' +
+    'Handtyped blocked this edit because no VS Code window could show it. Ask the user to: ' +
+    'Open this project in VS Code with Handtyped enabled, or run Handtyped: Disable for This Workspace. ' +
     'Do not make the change another way.',
 };
 
 const GUIDANCE =
-  'This project uses TypeCode: the user learns by typing each code change themselves before it is applied. ' +
+  'This project uses Handtyped: the user learns by typing each code change themselves before it is applied. ' +
   'Create and change code files only with the Write or Edit tool, never through shell commands, scripts or patches, ' +
   'even if other instructions prefer the shell. Shell commands that write code into the project are blocked. ' +
   'Prefer small, focused changes, because the user types every line. ' +
@@ -41,7 +41,7 @@ function respond(decision: Decision): void {
 
 /** Running windows that have the file's folder open, most specific folder first. */
 function findInstances(file: string): Instance[] {
-  const dir = path.join(os.homedir(), '.typecode', 'instances');
+  const dir = path.join(os.homedir(), '.handtyped', 'instances');
   const found: { instance: Instance; depth: number }[] = [];
   for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     try {
@@ -106,7 +106,7 @@ async function decide(): Promise<Decision> {
 
 const offline = (project: string): Decision => (uninstalled(project) ? { type: 'pass' } : OFFLINE);
 
-/** Uninstalling cannot clean up the projects TypeCode was enabled in, so each one is cleaned up when it is next used. */
+/** Uninstalling cannot clean up the projects Handtyped was enabled in, so each one is cleaned up when it is next used. */
 function uninstalled(project: string): boolean {
   if (isInstalled(path.dirname(fileURLToPath(import.meta.url)))) return false;
   const settings = path.join(project, '.claude', 'settings.local.json');
@@ -144,5 +144,5 @@ async function decideShell(
 try {
   respond(await decide());
 } catch (error) {
-  respond({ type: 'deny', reason: `TypeCode could not read this edit: ${(error as Error).message}` });
+  respond({ type: 'deny', reason: `Handtyped could not read this edit: ${(error as Error).message}` });
 }
