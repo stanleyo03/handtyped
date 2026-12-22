@@ -37,6 +37,19 @@ export function languageOf(path: string): string {
   return EXTENSIONS[/\.(\w+)$/.exec(path)?.[1]?.toLowerCase() ?? ''] ?? 'plaintext';
 }
 
+const MARKERS: [pattern: RegExp, open: string, close: string][] = [
+  [/\.(pyi?|rb|r|sh|bash|ps1|ya?ml|toml)$|(^|\/)(Makefile|Dockerfile)$/i, '# ', ''],
+  [/\.(sql|lua)$/i, '-- ', ''],
+  [/\.css$/i, '/* ', ' */'],
+  [/\.(html?|vue|svelte|astro|md|xml)$/i, '<!-- ', ' -->'],
+];
+
+/** What starts and ends a comment in a file, for showing Claude's comments in the style of the code. */
+export function commentMarkers(path: string): [open: string, close: string] {
+  const [, open, close] = MARKERS.find(([pattern]) => pattern.test(path)) ?? [null, '// ', ''];
+  return [open, close];
+}
+
 type Mode = { in: 'code' } | { in: 'comment' | 'string'; close: string } | { in: 'import'; depth: number };
 
 /** The line without string contents or a trailing comment, so brackets and colons can be trusted. */

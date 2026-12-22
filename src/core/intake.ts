@@ -9,7 +9,7 @@ import type { ChangeQueue, Decision } from './queue.ts';
 import { isIncidental, writtenFiles } from './shell.ts';
 import { limitLines, typableLines } from './typing.ts';
 
-export type IntakeOptions = { queue: ChangeQueue; folders(): string[]; preferences(): Preferences };
+export type IntakeOptions = { queue: ChangeQueue; folders(): string[]; preferences(): Preferences; snoozed?(): boolean };
 
 /** Claude Code matches some text loosely, such as curly quotes. It would apply this edit, so passing it on is not safe. */
 const MISMATCH =
@@ -28,8 +28,9 @@ export function folderOf(folders: string[], file: string): string | undefined {
 }
 
 /** Turns what Claude Code proposes into a queued change, or leaves it to Claude Code. */
-export function createHandler({ queue, folders, preferences }: IntakeOptions) {
+export function createHandler({ queue, folders, preferences, snoozed = () => false }: IntakeOptions) {
   return async (raw: unknown, signal: AbortSignal): Promise<Decision> => {
+    if (snoozed()) return { type: 'pass' };
     const { exclude, fillIn, maxLines } = preferences();
     const shell = parseShellInput(raw);
     if (shell) {
@@ -59,6 +60,8 @@ export function createHandler({ queue, folders, preferences }: IntakeOptions) {
     });
     if (!built) return { type: 'deny', reason: MISMATCH };
     if (built.lines.length === 0) return { type: 'pass' };
+
+    if (snoozed()) return { type: 'pass' }; // Snoozed while the file was being read.
 
     const limit = maxLines > 0 && total > maxLines ? { typed: maxLines, total } : undefined;
     const change = { id: randomUUID(), path: relative, languageId, filled, limit, ...built };

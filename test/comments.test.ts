@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildCommentPrompt, CommentStore, parseComments } from '../src/core/comments.ts';
+import { activeComment, buildCommentPrompt, CommentStore, parseComments } from '../src/core/comments.ts';
 import type { Change, DiffLine } from '../src/core/types.ts';
 
 const change = (lines?: DiffLine[], id = '1'): Change => ({
@@ -95,4 +95,15 @@ test('brackets in the prose around the list do not hide it', () => {
   assert.deepEqual(parseComments('The empty array `[]` matters.\n' + list, change()), expected);
   assert.deepEqual(parseComments(list + '\nI skipped arr[{i}] here.', change()), expected);
   assert.throws(() => parseComments('About `[]`:\n[{"line":10,', change()));
+});
+
+test('the comment to highlight is the latest one at or above the line being typed', () => {
+  const comments = [{ line: 2, text: 'a' }, { line: 5, text: 'b' }];
+  assert.deepEqual([0, 2, 4, 5, 9].map((line) => activeComment(comments, line)), [-1, 0, 0, 1, 1]);
+  assert.equal(activeComment([], 3), -1);
+});
+
+test('comments are asked to be short', () => {
+  assert.match(buildCommentPrompt(change(), 'default'), /under 120 characters/);
+  assert.match(buildCommentPrompt(change(), 'verbose'), /under 160 characters/);
 });

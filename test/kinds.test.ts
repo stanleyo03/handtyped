@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyChoice, isTyped, KINDS, skipPattern } from '../src/core/kinds.ts';
+import { applyChoice, isTyped, kindOf, KINDS, skippedPart, skipPattern } from '../src/core/kinds.ts';
 import { DEFAULTS } from '../src/core/preferences.ts';
 
 const checked = (exclude: string[]) => KINDS.filter((k) => isTyped(k, exclude)).map((k) => k.label);
@@ -35,4 +35,16 @@ test('skipPattern covers extensions, dotfiles and plain names', () => {
   assert.deepEqual(skipPattern('A.CSS'), { pattern: '*.css', label: '.css files' });
   assert.deepEqual(skipPattern('build/Makefile'), { pattern: 'Makefile', label: 'files named Makefile' });
   assert.deepEqual(skipPattern('.gitignore'), { pattern: '.gitignore', label: 'files named .gitignore' });
+});
+
+test('a partly skipped kind says which part', () => {
+  const css = KINDS.find((k) => k.label === 'CSS')!;
+  assert.equal(skippedPart(css, ['*.scss', '*.md']), '*.scss');
+  assert.equal(skippedPart(css, []), '');
+  assert.equal(skippedPart(css, css.patterns), '');
+});
+
+test('kindOf names the language of a file without naming the file', () => {
+  assert.equal(kindOf('src/secret.TSX'), 'JavaScript and TypeScript');
+  assert.equal(kindOf('Makefile'), 'Other');
 });

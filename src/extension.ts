@@ -6,13 +6,18 @@ import { promisify } from 'node:util';
 import * as vscode from 'vscode';
 import { addHook, hasHook, removeHook } from './core/hookConfig.ts';
 import { createHandler } from './core/intake.ts';
-import { applyChoice, isTyped, KINDS } from './core/kinds.ts';
+import { applyChoice, isTyped, KINDS, skippedPart } from './core/kinds.ts';
 import { isExcluded } from './core/paths.ts';
 import { ChangeQueue } from './core/queue.ts';
+import { Snooze } from './core/snooze.ts';
+import { History } from './history.ts';
 import { TypingPanel } from './panel.ts';
+import { ProgressPanel } from './progressPanel.ts';
 import { type Server, startServer } from './server.ts';
 import { preferences, savePreference } from './settings.ts';
 
+const MINUTE_MS = 60_000;
+const SNOOZE_CHECK_MS = 5_000;
 const HOOK_FILE = 'typecode-hook.mjs';
 let server: Server | undefined;
 
@@ -20,16 +25,56 @@ const openFolders = () => (vscode.workspace.workspaceFolders ?? []).map((f) => f
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const queue = new ChangeQueue();
-  const panel = new TypingPanel(context.extensionUri, queue);
+  const snooze = new Snooze();
+  const history = new History(context.globalStorageUri.fsPath);
+  const progress = new ProgressPanel(context.extensionUri, history);
+  const panel = new TypingPanel({ extensionUri: context.extensionUri, queue, snooze, record: (entry) => void history.add(entry) });
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left);
-  status.command = 'typecode.show';
-  status.tooltip = 'Show the change waiting to be typed';
-  queue.onChange(() => {
+  const updateStatus = () => {
+    if (snooze.active()) {
+      const until = snooze.until();
+      const time = until === null ? '' : ` until ${new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+      status.text = `$(debug-pause) TypeCode snoozed${time}`;
+      status.tooltip = 'Claude Code applies changes itself. Click to resume.';
+      status.command = 'typecode.resume';
+      return status.show();
+    }
     const count = queue.size();
+    status.command = 'typecode.show';
+    status.tooltip = 'Show the change waiting to be typed';
     status.text = `$(keyboard) ${count} ${count === 1 ? 'change' : 'changes'} to type`;
     if (count > 0) status.show();
     else status.hide();
-  });
+  };
+  queue.onChange(updateStatus);
+
+  let waking: ReturnType<typeof setInterval> | undefined;
+  const resume = () => {
+    clearInterval(waking);
+    snooze.stop();
+    updateStatus();
+    panel.refresh();
+  };
+  const startSnooze = async () => {
+    const picked = await vscode.window.showQuickPick(
+      [
+        { label: '15 minutes', ms: 15 * MINUTE_MS },
+        { label: '1 hour', ms: 60 * MINUTE_MS },
+        { label: 'Until VS Code closes', ms: null },
+      ],
+      { title: 'Snooze TypeCode', placeHolder: 'Claude Code will apply changes itself, including any waiting now' },
+    );
+    if (!picked) return;
+    snooze.start(picked.ms);
+    panel.cancelCheck();
+    queue.release(() => true);
+    updateStatus();
+    panel.refresh();
+    clearInterval(waking);
+    waking = setInterval(() => {
+      if (!snooze.active()) resume();
+    }, SNOOZE_CHECK_MS);
+  };
 
   const command = (name: string, run: () => Promise<void> | void) =>
     vscode.commands.registerCommand(name, async () => {
@@ -41,16 +86,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     });
   context.subscriptions.push(
     panel,
+    progress,
     status,
+    { dispose: () => clearInterval(waking) },
     command('typecode.show', () => panel.open()),
     command('typecode.enable', () => enable(context)),
     command('typecode.disable', disable),
     command('typecode.chooseFiles', chooseFiles),
+    command('typecode.snooze', startSnooze),
+    command('typecode.resume', resume),
+    command('typecode.progress', () => progress.open()),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (!e.affectsConfiguration('typecode')) return;
       const { exclude } = preferences();
       queue.release((change) => isExcluded(change.path, exclude));
       panel.refresh();
+      void progress.refresh();
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => void server?.setFolders(openFolders())),
   );
@@ -65,6 +116,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       queue,
       folders: openFolders,
       preferences,
+      snoozed: () => snooze.active(),
     }),
   });
 }
@@ -129,7 +181,11 @@ async function enable(context: vscode.ExtensionContext): Promise<void> {
 async function chooseFiles(): Promise<void> {
   const { exclude } = preferences();
   const picked = await vscode.window.showQuickPick(
-    KINDS.map((kind) => ({ label: kind.label, description: kind.patterns.join(' '), picked: isTyped(kind, exclude) })),
+    KINDS.map((kind) => {
+      const skipped = skippedPart(kind, exclude);
+      const description = kind.patterns.join(' ') + (skipped && `, of which ${skipped} skipped`);
+      return { label: kind.label, description, picked: isTyped(kind, exclude) };
+    }),
     { canPickMany: true, title: 'Files to type', placeHolder: 'Tick the kinds of files you want to type yourself' },
   );
   if (picked) await savePreference('exclude', applyChoice(exclude, picked.map((p) => p.label)));

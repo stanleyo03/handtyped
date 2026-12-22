@@ -1,6 +1,8 @@
+import { THEMES } from '../core/themes.ts';
+
 export type PageOptions = { script: string; style: string; cspSource: string; nonce: string };
 
-export function pageHtml({ script, style, cspSource, nonce }: PageOptions): string {
+function page(title: string, body: string, { script, style, cspSource, nonce }: PageOptions): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,10 +10,20 @@ export function pageHtml({ script, style, cspSource, nonce }: PageOptions): stri
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${cspSource}; script-src 'nonce-${nonce}'">
 <link rel="stylesheet" href="${style}">
-<title>TypeCode</title>
+<title>${title}</title>
 </head>
 <body>
-<header id="header" hidden>
+${body}
+<script nonce="${nonce}" src="${script}"></script>
+</body>
+</html>`;
+}
+
+const themeOptions = [{ id: 'vscode', label: 'Match VS Code' }, ...THEMES]
+  .map(({ id, label }) => `<option value="${id}">${label}</option>`)
+  .join('');
+
+export const pageHtml = (options: PageOptions): string => page('TypeCode', `<header id="header" hidden>
   <div class="title"><h1 id="path"></h1><span id="notes"></span>
     <div class="controls">
       <span id="comment-status" role="status"></span>
@@ -21,6 +33,8 @@ export function pageHtml({ script, style, cspSource, nonce }: PageOptions): stri
         <option value="default">Default</option>
         <option value="verbose">Verbose</option>
       </select></label>
+      <label>Theme <select id="theme">${themeOptions}</select></label>
+      <button id="snooze" class="quiet">Snooze</button>
       <button id="settings" class="quiet">Settings</button>
     </div>
   </div>
@@ -58,9 +72,26 @@ export function pageHtml({ script, style, cspSource, nonce }: PageOptions): stri
 </footer>
 <section id="empty">
   <h1>Nothing to type yet</h1>
-  <p>When Claude Code proposes a code change in this project, it appears here for you to type.</p>
+  <p id="empty-note">When Claude Code proposes a code change in this project, it appears here for you to type.</p>
+  <button id="open-progress" class="quiet">Show my progress</button>
 </section>
-<script nonce="${nonce}" src="${script}"></script>
-</body>
-</html>`;
-}
+<section id="check" aria-labelledby="check-title" hidden>
+  <h2 id="check-title">Quick check</h2>
+  <p id="question"></p>
+  <div id="options"></div>
+  <div role="status"><strong id="verdict"></strong> <span id="why"></span></div>
+  <button id="leave" class="secondary"></button>
+</section>`, options);
+
+export const progressHtml = (options: PageOptions): string => page('TypeCode Progress', `<main id="progress-page">
+  <h1>Your progress</h1>
+  <p id="no-history" hidden>Finish typing a change, and your speed, accuracy and streak will show up here.</p>
+  <div id="history" hidden>
+    <dl id="tiles"></dl>
+    <div id="charts"></div>
+    <h2>By language</h2>
+    <div id="by-language"></div>
+    <details><summary>Last 30 days as a table</summary><div id="by-day"></div></details>
+    <p id="storage">Stored only on this computer, without code or file names. <button id="clear" class="quiet">Clear history</button></p>
+  </div>
+</main>`, options);

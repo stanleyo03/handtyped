@@ -1,3 +1,5 @@
+import { THEMES } from './themes.ts';
+
 export type FillIn = Record<'imports' | 'comments' | 'semicolons' | 'commas' | 'brackets' | 'quotes', boolean>;
 export type CommentLevel = 'none' | 'default' | 'verbose';
 
@@ -9,6 +11,10 @@ export type Preferences = {
   /** Most lines to type per change. 0 means no limit. */
   maxLines: number;
   onMistake: 'continue' | 'wait';
+  /** 'vscode' or the id of a theme. */
+  theme: string;
+  syntaxHighlighting: boolean;
+  quickCheck: boolean;
 };
 
 /** Kept equal to the defaults in package.json by a test. */
@@ -19,6 +25,9 @@ export const DEFAULTS: Preferences = {
   fillIn: { imports: true, comments: true, semicolons: false, commas: false, brackets: false, quotes: false },
   maxLines: 0,
   onMistake: 'continue',
+  theme: 'vscode',
+  syntaxHighlighting: true,
+  quickCheck: true,
 };
 
 /** Settings can be edited by hand, so anything unusable falls back to its default. */
@@ -46,6 +55,9 @@ export function readPreferences(get: (key: string) => unknown): Preferences {
     },
     maxLines: pick('maxLines', (v) => Number.isInteger(v) && (v as number) >= 0),
     onMistake: pick('onMistake', (v) => v === 'continue' || v === 'wait'),
+    theme: pick('theme', (v) => v === 'vscode' || THEMES.some((t) => t.id === v)),
+    syntaxHighlighting: pick('syntaxHighlighting', (v) => typeof v === 'boolean'),
+    quickCheck: pick('quickCheck', (v) => typeof v === 'boolean'),
   };
 }
 

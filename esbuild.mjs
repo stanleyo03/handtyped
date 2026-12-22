@@ -12,6 +12,8 @@ await Promise.all([
     ...common, entryPoints: ['src/hook/typecode-hook.ts'], outfile: 'dist/typecode-hook.mjs',
     platform: 'node', format: 'esm', target: 'node18',
   }),
-  esbuild.build({ ...common, entryPoints: ['src/webview/main.ts'], outfile: 'dist/webview.js', format: 'iife', target: 'chrome128' }),
+  esbuild.build({
+    ...common, entryPoints: { webview: 'src/webview/main.ts', progress: 'src/webview/progress.ts' }, outdir: 'dist', format: 'iife', target: 'chrome128',
+  }),
 ]);
 await copyFile('src/webview/style.css', 'dist/webview.css');

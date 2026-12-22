@@ -3,7 +3,7 @@
 // and `receive(message)` delivers one from it.
 import http from 'node:http';
 import * as esbuild from 'esbuild';
-import { pageHtml } from '../src/webview/html.ts';
+import { pageHtml, progressHtml } from '../src/webview/html.ts';
 
 const themes: Record<string, Record<string, string>> = {
   dark: {
@@ -32,7 +32,7 @@ const themes: Record<string, Record<string, string>> = {
   },
 };
 
-const built = await esbuild.build({ entryPoints: ['src/webview/main.ts'], bundle: true, write: false, format: 'iife' });
+const built = await esbuild.build({ entryPoints: ['src/webview/main.ts', 'src/webview/progress.ts'], bundle: true, write: false, outdir: 'out', format: 'iife' });
 const css = await import('node:fs').then((fs) => fs.readFileSync('src/webview/style.css', 'utf8'));
 const stub = `window.sent = []; window.receive = (m) => window.postMessage(m, '*');
 window.acquireVsCodeApi = () => ({ postMessage: (m) => window.sent.push(m) });`;
@@ -41,13 +41,15 @@ http
   .createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const send = (type: string, body: string) => res.writeHead(200, { 'content-type': type }).end(body);
-    if (url.pathname === '/main.js') return send('text/javascript', `${stub}\n${built.outputFiles[0]!.text}`);
+    const script = ['/main.js', '/progress.js'].indexOf(url.pathname);
+    if (script >= 0) return send('text/javascript', `${stub}\n${built.outputFiles[script]!.text}`);
     if (url.pathname === '/style.css') {
       const theme = themes[url.searchParams.get('theme') ?? ''] ?? themes.dark!;
       const vars = Object.entries(theme).map(([k, v]) => `--vscode-${k}: ${v};`);
       return send('text/css', `:root { ${vars.join(' ')} --vscode-editor-font-family: Consolas, monospace; --vscode-font-family: 'Segoe UI', sans-serif; }\n${css}`);
     }
     const theme = url.searchParams.get('theme') ?? 'dark';
-    send('text/html', pageHtml({ script: '/main.js', style: `/style.css?theme=${theme}`, cspSource: "'self'", nonce: 'test' }));
+    const progress = url.pathname === '/progress';
+    send('text/html', (progress ? progressHtml : pageHtml)({ script: progress ? '/progress.js' : '/main.js', style: `/style.css?theme=${theme}`, cspSource: "'self'", nonce: 'test' }));
   })
   .listen(Number(process.env.PORT ?? 4178), '127.0.0.1', () => console.log('Ready'));

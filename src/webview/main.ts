@@ -1,9 +1,13 @@
-import type { LineComment } from '../core/comments.ts';
+import { commentMarkers } from '../core/classify.ts';
+import { activeComment, type LineComment } from '../core/comments.ts';
+import type { ShadedLine } from '../core/highlight.ts';
 import { skipPattern } from '../core/kinds.ts';
 import type { CommentLevel } from '../core/preferences.ts';
 import { backspace, press, start, stats, targets } from '../core/typing.ts';
 import type { Change, Stats, Target, TypingState } from '../core/types.ts';
 import type { FromWebview, PanelPreferences, ToWebview } from '../messages.ts';
+import { hideCheck, showCheck } from './check.ts';
+import { applyTheme } from './theme.ts';
 
 declare function acquireVsCodeApi(): { postMessage(message: FromWebview): void };
 
@@ -22,6 +26,8 @@ let rows: HTMLElement[] = [];
 let preferences: PanelPreferences = { minAccuracy: 90, comments: 'none', onMistake: 'continue' };
 /** The level whose comments are on screen, if any have arrived. */
 let commented: CommentLevel | undefined;
+/** Syntax colours by line, once they have arrived. */
+let colors: ShadedLine[] | undefined;
 /** The last key was wrong and the cursor is waiting for the right one. */
 let missed = false;
 let requestId = 0;
@@ -49,7 +55,18 @@ function span(className: string, text: string): HTMLSpanElement {
   return el;
 }
 
-/** Fills in one line's code. Neighbouring characters in the same state share an element. */
+/** Shows text in syntax colours that never change, for lines that are not typed. */
+function plainCode(text: string, shades: ShadedLine = []): HTMLSpanElement[] {
+  let at = 0;
+  const parts = shades.map(([length, , ghost]) => {
+    const part = span('', text.slice(at, (at += length)));
+    part.style.color = ghost;
+    return part;
+  });
+  return [...parts, span('', text.slice(at))];
+}
+
+/** Fills in one line's code. Neighbouring characters in the same state and colour share an element. */
 function renderCode(line: number): void {
   const row = rows[line];
   const code = row?.lastElementChild;
@@ -57,21 +74,29 @@ function renderCode(line: number): void {
   if (!row || !code) return;
   const first = firstTarget.get(line);
   if (kind !== 'added' || auto || first === undefined) {
-    code.textContent = text;
+    code.replaceChildren(...plainCode(text, colors?.[line]));
     return;
   }
+  const shades = (colors?.[line] ?? []).flatMap(([length, typed, ghost]) => Array<[string, string]>(length).fill([typed, ghost]));
   const parts: HTMLSpanElement[] = [];
-  const add = (className: string, char: string) => {
+  let lastColor = '';
+  const add = (className: string, char: string, col: number) => {
     const last = parts.at(-1);
-    if (last?.className === className && className !== 'cursor') last.textContent += char;
-    else parts.push(span(className, char));
+    const color = className === 'typed' ? shades[col]?.[0] : className === 'ghost' ? shades[col]?.[1] : undefined;
+    if (last?.className === className && !className.startsWith('cursor') && lastColor === (color ?? '')) last.textContent += char;
+    else {
+      const part = span(className, char);
+      if (color) part.style.color = color;
+      parts.push(part);
+    }
+    lastColor = color ?? '';
   };
   const now = state.typed.length;
   let i = first;
   for (let col = 0; col < text.length; col++) {
-    if (goal[i]?.col !== col || goal[i]?.char === '\n') add(i <= now ? 'typed' : 'ghost', text[col]!);
+    if (goal[i]?.col !== col || goal[i]?.char === '\n') add(i <= now ? 'typed' : 'ghost', text[col]!, col);
     else {
-      add(i === now ? (missed ? 'cursor missed' : 'cursor') : i > now ? 'ghost' : state.typed[i] === text[col] ? 'typed' : 'wrong', text[col]!);
+      add(i === now ? (missed ? 'cursor missed' : 'cursor') : i > now ? 'ghost' : state.typed[i] === text[col] ? 'typed' : 'wrong', text[col]!, col);
       i++;
     }
   }
@@ -104,14 +129,23 @@ function renderLines(): void {
   const digits = String(Math.max(...change!.lines.map((l) => l.newNo ?? l.oldNo ?? 0))).length;
   $('lines').style.setProperty('--digits', String(Math.max(digits, 3)));
   commentRows = [];
+  comments = [];
   $('lines').replaceChildren(...out);
   rows.forEach((_, i) => renderCode(i));
 }
 
 let commentRows: HTMLElement[] = [];
+let comments: LineComment[] = [];
+
+/** Brightens the comment that goes with the line being typed. */
+function highlightComment(): void {
+  const line = goal[state.typed.length]?.line ?? goal.at(-1)?.line ?? 0;
+  const current = activeComment(comments, line);
+  commentRows.forEach((row, i) => row.classList.toggle('current', i === current));
+}
 
 /** Puts comments above their lines without moving the line being typed. */
-function placeComments(comments: LineComment[]): void {
+function placeComments(next: LineComment[]): void {
   const pane = $('code');
   const view = pane.getBoundingClientRect();
   const isVisible = (row: HTMLElement) => {
@@ -123,18 +157,20 @@ function placeComments(comments: LineComment[]): void {
   const before = anchor?.getBoundingClientRect().top ?? 0;
 
   for (const row of commentRows) row.remove();
-  commentRows = comments.flatMap(({ line, text }) => {
-    const row = rows[line];
-    if (!row) return [];
+  comments = next;
+  const [open, close] = commentMarkers(change?.path ?? '');
+  commentRows = comments.map(({ line, text }) => {
+    const row = rows[line]!;
     const el = document.createElement('div');
     el.className = 'comment';
     el.setAttribute('role', 'note');
-    el.append(span('', text));
+    el.append(span('', open + text + close));
     const indent = /^\s*/.exec(change!.lines[line]!.text)![0].replaceAll('\t', '    ').length;
     el.style.setProperty('--indent', String(indent));
     row.before(el);
-    return [el];
+    return el;
   });
+  highlightComment();
 
   if (state.typed.length > 0) pane.scrollTop += (anchor?.getBoundingClientRect().top ?? 0) - before;
   else showCursor(); // Nothing typed yet, so let the first comment push the code down into view.
@@ -151,16 +187,16 @@ function clearComments(): void {
   placeComments([]);
 }
 
-function receiveComments({ id, level, status, comments }: Extract<ToWebview, { type: 'comments' }>): void {
+function receiveComments({ id, level, status, comments: written }: Extract<ToWebview, { type: 'comments' }>): void {
   if (id !== change?.id || level !== preferences.comments) return;
   if (status === 'failed') return showCommentStatus('Comments could not be written.', true);
   if (status === 'loading') {
     if (commented !== level) showCommentStatus('Writing comments…');
     return;
   }
-  if (commented !== level) placeComments(comments);
+  if (commented !== level) placeComments(written);
   commented = level;
-  showCommentStatus(comments.length === 0 ? 'No comments needed' : '');
+  showCommentStatus(written.length === 0 ? 'No comments needed' : '');
 }
 
 function renderStats(): void {
@@ -172,11 +208,14 @@ function renderStats(): void {
   $('accuracy').textContent = `${percent(s.accuracy)} accuracy`;
   $('accuracy').classList.toggle('low', low);
   $('apply').hidden = !s.finished || low;
-  if (goal.length > 0 && s.finished && low) {
+  const blocked = goal.length > 0 && s.finished && low;
+  if (!blocked && tooLow) notify(null); // The requirement was lowered.
+  if (blocked) {
     notify(
       `You need ${preferences.minAccuracy}% accuracy to apply this change and have ${percent(s.textAccuracy)}. ` +
         'Backspace to fix the red characters, or start over.',
     );
+    tooLow = true;
   }
 }
 
@@ -184,7 +223,11 @@ function showCursor(): void {
   document.querySelector('.cursor')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
+/** The notice says that the accuracy is too low. */
+let tooLow = false;
+
 function notify(text: string | null): void {
+  tooLow = false;
   $('notice').hidden = text === null;
   $('notice').textContent = text;
 }
@@ -201,6 +244,7 @@ function update(next: TypingState): void {
   notify(null);
   for (const line of new Set([before, after])) if (line !== undefined) renderCode(line);
   renderStats();
+  highlightComment();
   showCursor();
   saveTimer ??= setTimeout(save, SAVE_MS);
   const s = stats(goal, state);
@@ -224,7 +268,7 @@ function complete(): void {
       ? `Applied ${done.path}.`
       : `Applied ${done.path} at ${Math.round(s.wpm)} WPM with ${percent(s.accuracy)} accuracy.`;
   change = undefined; // Ignore further keys until the next change arrives.
-  post({ type: 'complete', id: done.id });
+  post({ type: 'complete', id: done.id, state });
 }
 
 function typeKeys(keys: string): void {
@@ -347,21 +391,32 @@ $('restart').addEventListener('click', () => {
   notify(null);
   save();
   rows.forEach((_, i) => renderCode(i));
+  highlightComment();
   renderStats();
   focusWork();
   showCursor();
 });
-const picker = $<HTMLSelectElement>('comments');
-picker.addEventListener('change', () => {
-  post({ type: 'setComments', level: picker.value as CommentLevel });
-  focusWork();
+function picker(id: string, choose: (value: string) => void): HTMLSelectElement {
+  const list = $<HTMLSelectElement>(id);
+  list.addEventListener('change', () => {
+    choose(list.value);
+    focusWork();
+  });
+  // Otherwise code typed while the list still has the keyboard would pick an option by its first letter.
+  list.addEventListener('keydown', (e) => {
+    if (e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    focusWork();
+  });
+  return list;
+}
+const levels = picker('comments', (level) => post({ type: 'setComments', level: level as CommentLevel }));
+const themes = picker('theme', (theme) => post({ type: 'setTheme', theme }));
+$('snooze').addEventListener('click', () => {
+  save();
+  post({ type: 'snooze' });
 });
-// Otherwise code typed while the list still has the keyboard would pick a level by its first letter.
-picker.addEventListener('keydown', (e) => {
-  if (e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.altKey) return;
-  e.preventDefault();
-  focusWork();
-});
+$('open-progress').addEventListener('click', () => post({ type: 'openProgress' }));
 $('retry-comments').addEventListener('click', () => {
   if (change) post({ type: 'retryComments', id: change.id });
   focusWork();
@@ -390,10 +445,11 @@ $('reject-form').addEventListener('submit', (e) => {
 function show(message: Extract<ToWebview, { type: 'show' }>): void {
   const levelChanged = message.preferences.comments !== preferences.comments;
   preferences = message.preferences;
-  picker.value = preferences.comments;
+  levels.value = preferences.comments;
   const isNew = message.change.id !== change?.id;
   if (isNew) {
     change = message.change;
+    colors = undefined;
     state = message.state;
     goal = targets(change.lines, change.filled);
     missed = false;
@@ -419,6 +475,7 @@ function show(message: Extract<ToWebview, { type: 'show' }>): void {
 
   for (const id of ['header', 'work', 'footer']) $(id).hidden = false;
   $('empty').hidden = true;
+  hideCheck();
   $('reject-form').hidden = true;
   $<HTMLInputElement>('reason').value = '';
   closeExplanation();
@@ -433,14 +490,34 @@ function show(message: Extract<ToWebview, { type: 'show' }>): void {
   showCursor();
 }
 
+/** Leaves only the result of the last change on screen. */
+function clearWork(): void {
+  change = undefined;
+  closeExplanation();
+  notify(null);
+  for (const id of ['header', 'work', 'footer']) $(id).hidden = true;
+}
+
+const EMPTY_NOTE = $('empty-note').textContent;
+
 window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
   if (data.type === 'show') show(data);
   else if (data.type === 'comments') receiveComments(data);
-  else if (data.type === 'empty') {
-    change = undefined;
-    closeExplanation();
-    notify(null);
-    for (const id of ['header', 'work', 'footer']) $(id).hidden = true;
+  else if (data.type === 'theme') {
+    applyTheme(data.theme);
+    themes.value = data.theme;
+  } else if (data.type === 'colors') {
+    if (data.id !== change?.id) return;
+    colors = data.lines;
+    rows.forEach((_, i) => renderCode(i));
+  } else if (data.type === 'check') {
+    clearWork();
+    $('empty').hidden = true;
+    showCheck(data.id, data.check, (correct) => post({ type: 'checkDone', id: data.id, correct }));
+  } else if (data.type === 'empty') {
+    clearWork();
+    hideCheck();
+    $('empty-note').textContent = data.note ?? EMPTY_NOTE;
     $('empty').hidden = false;
   } else if (data.type === 'explanation' && data.requestId === requestId) {
     const el = $(data.source === 'hover' ? 'hover' : 'answer');

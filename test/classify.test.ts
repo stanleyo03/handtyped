@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { languageOf, markAuto } from '../src/core/classify.ts';
+import { commentMarkers, languageOf, markAuto } from '../src/core/classify.ts';
 import { DEFAULTS } from '../src/core/preferences.ts';
 
 const { fillIn } = DEFAULTS;
@@ -107,4 +107,9 @@ test('imports and comments can be typed instead of filled in', () => {
   assert.equal(auto({}), '-------T');
   assert.equal(auto({ imports: false }), 'TTT----T');
   assert.equal(auto({ comments: false }), '----TTTT');
+});
+
+test('comments are shown with the markers of the file they belong to', () => {
+  const cases = { 'a.ts': '//', 'b/c.PY': '#', 'a.sql': '--', 'a.css': '/* */', 'a.scss': '//', 'a.html': '<!-- -->', 'a.vue': '<!-- -->', 'run.sh': '#', Makefile: '#', 'a.xyz': '//' };
+  for (const [path, expected] of Object.entries(cases)) assert.equal(commentMarkers(path).join('').replace(/ +/g, ' ').trim(), expected, path);
 });

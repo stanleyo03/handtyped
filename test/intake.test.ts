@@ -152,3 +152,20 @@ test('no limit is reported when every line is typed', async (t) => {
   await tick();
   assert.equal(queue.current()!.limit, undefined);
 });
+
+test('while snoozed, edits and shell writes are left to Claude Code', async (t) => {
+  const { root, queue, file } = setup(t);
+  let snoozed = true;
+  const handle = createHandler({ queue, folders: () => [root], preferences: () => DEFAULTS, snoozed: () => snoozed });
+  const send = (tool_name: string, tool_input: object) =>
+    handle({ session_id: 's', cwd: root, tool_name, tool_input }, new AbortController().signal);
+  assert.deepEqual(await send('Write', { file_path: file, content: 'go();' }), { type: 'pass' });
+  assert.deepEqual(await send('Bash', { command: 'echo "x" > a.ts' }), { type: 'pass' });
+  snoozed = false;
+  assert.equal((await send('Bash', { command: 'echo "x" > a.ts' })).type, 'deny');
+  // Snoozed while the file is still being read.
+  const late = send('Write', { file_path: file, content: 'go();' });
+  snoozed = true;
+  assert.deepEqual(await late, { type: 'pass' });
+  assert.equal(queue.size(), 0);
+});

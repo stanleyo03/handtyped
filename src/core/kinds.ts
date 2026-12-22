@@ -27,6 +27,15 @@ export function isTyped(kind: Kind, exclude: string[]): boolean {
   return !kind.patterns.some((p) => exclude.includes(p));
 }
 
+/** The patterns that are skipped when a kind is only partly skipped, or nothing. */
+export function skippedPart(kind: Kind, exclude: string[]): string {
+  const skipped = kind.patterns.filter((p) => exclude.includes(p));
+  return skipped.length < kind.patterns.length ? skipped.join(' ') : '';
+}
+
+/** The kind of a file, for statistics. */
+export const kindOf = (path: string): string => KINDS.find((k) => k.patterns.includes(skipPattern(path).pattern))?.label ?? 'Other';
+
 /** The new exclude list after ticking the kinds in `checked`. Kinds whose tick did not change are left as they were. */
 export function applyChoice(exclude: string[], checked: string[]): string[] {
   let result = exclude;
