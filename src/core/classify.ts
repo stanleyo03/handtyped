@@ -6,23 +6,74 @@ type Rules = {
   block: [open: string, close: string][];
   /** Delimiters of multi-line strings that must not be mistaken for comments. */
   strings?: string[];
-  imports: RegExp;
+  imports?: RegExp;
+  /** Whole lines that look the same in nearly every file. */
+  boilerplate?: RegExp;
+  /** The first line of a boilerplate tag that ends on a later line. */
+  openTag?: RegExp;
 };
 
 const cComments = { line: ['//'], block: [['/*', '*/']] as Rules['block'] };
 
+const jsImports = /^import(\s+[\w$"'{*]|["'{*])/;
+const htmlComments: Rules['block'] = [['<!--', '-->']];
+
+/** Tags that set up a page. A body with attributes, and scripts and styles with content, are typed. */
+const PAGE_TAG = [
+  String.raw`<!doctype\b[^>]*>`, String.raw`<html\b[^>]*>`, String.raw`</?(?:html|head|body)>`, String.raw`<(?:meta|link|base)\b[^>]*>`,
+  String.raw`<title>[^<]*</title>`, String.raw`<script\b[^>]*\bsrc=[^>]*>\s*</script>`,
+].join('|');
+
 const RULES: Record<string, Rules> = {
-  typescript: { ...cComments, imports: /^import(\s+[\w$"'{*]|["'{*])/ },
+  typescript: { ...cComments, imports: jsImports, boilerplate: /^(["'])use (strict|client|server)\1;?$/ },
   python: {
     line: ['#'],
     block: [['"""', '"""'], ["'''", "'''"]],
     strings: ['"""', "'''"],
     imports: /^(import\s+\w|from\s+[\w.]+\s+import\b)/,
+    boilerplate: /^if\s+__name__\s*==\s*(["'])__main__\1\s*:$/,
   },
-  cpp: { ...cComments, imports: /^#\s*include\b/ },
-  java: { ...cComments, imports: /^(import|package)\s+\w/ },
-  go: { ...cComments, imports: /^(import|package)\b/ },
-  rust: { ...cComments, imports: /^((pub\s+)?use\s+|extern\s+crate\s)/ },
+  cpp: {
+    ...cComments,
+    imports: /^#\s*include\b/,
+    boilerplate: /^(#\s*pragma\s+once|#\s*(ifndef|define)\s+\w+_(H|HH|HPP)_*|#\s*endif\b.*|using\s+namespace\s+std;|int\s+main\s*\([^)]*\)\s*\{?)$/,
+  },
+  java: { ...cComments, imports: /^(import|package)\s+\w/, boilerplate: /^(@Override|public\s+static\s+void\s+main\s*\([^)]*\)\s*\{?)$/ },
+  csharp: {
+    ...cComments,
+    imports: /^(global\s+)?using\s+(static\s+)?[\w.]+(\s*=\s*[\w.<>]+)?;/,
+    boilerplate: /^(namespace\s+[\w.]+\s*[;{]?|(public\s+)?static\s+void\s+Main\s*\([^)]*\)\s*\{?)$/,
+  },
+  kotlin: { ...cComments, imports: /^(import|package)\s+\w/, boilerplate: /^fun\s+main\s*\([^)]*\)\s*\{?$/ },
+  go: { ...cComments, imports: /^(import|package)\b/, boilerplate: /^func\s+main\(\)\s*\{$/ },
+  rust: { ...cComments, imports: /^((pub\s+)?use\s+|extern\s+crate\s)/, boilerplate: /^fn\s+main\(\)\s*\{$/ },
+  swift: { ...cComments, imports: /^(@\w+\s+)?import\s+\w/ },
+  // `use` without a backslash adds a trait to a class, and `#[` starts an attribute. Both are code.
+  php: {
+    line: ['//', '# '],
+    block: cComments.block,
+    imports: /^(use\s+((function|const)\s+)?\\?\w+\\|(require|include)(_once)?\b)/,
+    boilerplate: /^(<\?php|\?>|declare\(strict_types=1\);|namespace\s+[\w\\]+;)$/,
+  },
+  ruby: { line: ['#'], block: [['=begin', '=end']], imports: /^require(_relative)?\b/, boilerplate: /^if\s+__FILE__\s*==\s*\$(0|PROGRAM_NAME)$/ },
+  r: { line: ['#'], block: [], imports: /^(library|require)\(/ },
+  sql: { line: ['--'], block: cComments.block },
+  shell: { line: ['#'], block: [], imports: /^(source|\.)\s+\S/, boilerplate: /^set\s+-[\w -]+$/ },
+  powershell: { line: ['#'], block: [['<#', '#>']], imports: /^Import-Module\b/i },
+  bat: { line: ['REM ', 'rem ', '::'], block: [], boilerplate: /^@echo off$/i },
+  css: { ...cComments, imports: /^@(import|use|forward)\b/, boilerplate: /^@charset\b/ },
+  html: {
+    line: [],
+    block: htmlComments,
+    boilerplate: new RegExp(String.raw`^(?:(?:${PAGE_TAG})\s*)+$`, 'i'),
+    openTag: /^<(html|meta|link|base)(\s[^>]*)?$/i,
+  },
+  vue: {
+    line: ['//'],
+    block: [...htmlComments, ...cComments.block],
+    imports: jsImports,
+    boilerplate: /^(<template>|<\/(template|script|style)>|<(script|style)\b[^>]*>)$/,
+  },
 };
 
 const EXTENSIONS: Record<string, string> = {
@@ -30,7 +81,10 @@ const EXTENSIONS: Record<string, string> = {
   js: 'typescript', jsx: 'typescript', mjs: 'typescript', cjs: 'typescript',
   py: 'python', pyi: 'python',
   c: 'cpp', h: 'cpp', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hpp: 'cpp', hh: 'cpp',
-  java: 'java', go: 'go', rs: 'rust',
+  java: 'java', go: 'go', rs: 'rust', cs: 'csharp', kt: 'kotlin', kts: 'kotlin', swift: 'swift', php: 'php', rb: 'ruby', r: 'r', sql: 'sql',
+  sh: 'shell', bash: 'shell', ps1: 'powershell', bat: 'bat',
+  html: 'html', htm: 'html', vue: 'vue', svelte: 'vue', astro: 'vue',
+  css: 'css', scss: 'css', sass: 'css', less: 'css',
 };
 
 export function languageOf(path: string): string {
@@ -51,42 +105,45 @@ export function commentMarkers(path: string): [open: string, close: string] {
   return [open, close];
 }
 
-type Mode = { in: 'code' } | { in: 'comment' | 'string'; close: string } | { in: 'import'; depth: number };
+type Mode = { in: 'code' } | { in: 'comment' | 'string'; close: string } | { in: 'import'; depth: number } | { in: 'tag' };
 
 /** The line without string contents or a trailing comment, so brackets and colons can be trusted. */
 function bare(t: string, rules: Rules): string {
-  const noStrings = t.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""');
+  const noStrings = t.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""').replace(/\w:\/\//g, ''); // Nor the // of a web address.
   const ends = rules.line.map((p) => noStrings.indexOf(p)).filter((at) => at >= 0);
   return noStrings.slice(0, Math.min(noStrings.length, ...ends)).trim();
 }
 
 const depthOf = (t: string) => (t.match(/[({]/g)?.length ?? 0) - (t.match(/[)}]/g)?.length ?? 0);
 
-type Boilerplate = 'comment' | 'import';
+type Filled = 'comments' | 'imports' | 'boilerplate';
 
-/** Says what kind of boilerplate a line is, if any, and returns the mode the next line starts in. `previous` is the last line of code. */
-function step(text: string, mode: Mode, rules: Rules, previous: string | undefined): { is: Boilerplate | null; next: Mode } {
+/** Says why a line can be filled in, if it can, and returns the mode the next line starts in. `previous` is the last line of code. */
+function step(text: string, mode: Mode, rules: Rules, previous: string | undefined): { is: Filled | null; next: Mode } {
   const t = text.trim();
   const code: Mode = { in: 'code' };
   if (mode.in === 'comment' || mode.in === 'string') {
     const at = t.indexOf(mode.close);
-    if (at < 0) return { is: mode.in === 'comment' ? 'comment' : null, next: mode };
-    return { is: mode.in === 'comment' && at + mode.close.length === t.length ? 'comment' : null, next: code };
+    if (at < 0) return { is: mode.in === 'comment' ? 'comments' : null, next: mode };
+    return { is: mode.in === 'comment' && at + mode.close.length === t.length ? 'comments' : null, next: code };
   }
   if (mode.in === 'import') {
     const depth = mode.depth + depthOf(bare(t, rules));
-    return { is: 'import', next: depth > 0 ? { in: 'import', depth } : code };
+    return { is: 'imports', next: depth > 0 ? { in: 'import', depth } : code };
   }
-  if (rules.line.some((p) => t.startsWith(p))) return { is: 'comment', next: code };
+  if (mode.in === 'tag') return { is: 'boilerplate', next: t.includes('>') ? code : mode };
+  if (rules.line.some((p) => t.startsWith(p))) return { is: 'comments', next: code };
   for (const [open, close] of rules.block) {
     if (!t.startsWith(open) || (rules.strings?.includes(open) && !startsDocstring(previous))) continue;
     const at = t.indexOf(close, open.length);
-    if (at < 0) return { is: 'comment', next: { in: 'comment', close } };
-    return { is: at + close.length === t.length ? 'comment' : null, next: code };
+    if (at < 0) return { is: 'comments', next: { in: 'comment', close } };
+    return { is: at + close.length === t.length ? 'comments' : null, next: code };
   }
-  if (rules.imports.test(t)) {
+  if (rules.boilerplate?.test(t)) return { is: 'boilerplate', next: code };
+  if (rules.openTag?.test(t)) return { is: 'boilerplate', next: { in: 'tag' } };
+  if (rules.imports?.test(t)) {
     const depth = depthOf(bare(t, rules));
-    return { is: 'import', next: depth > 0 ? { in: 'import', depth } : code };
+    return { is: 'imports', next: depth > 0 ? { in: 'import', depth } : code };
   }
   const open = rules.strings?.find((q) => t.split(q).length % 2 === 0);
   return { is: null, next: open ? { in: 'string', close: open } : code };
@@ -95,7 +152,7 @@ function step(text: string, mode: Mode, rules: Rules, previous: string | undefin
 /** A triple-quoted string is documentation at the top of a file or block, and data anywhere else. */
 const startsDocstring = (previous: string | undefined) => previous === undefined || previous.endsWith(':');
 
-/** Marks added lines that are filled in: blank lines, and comments and imports if `fillIn` says so. */
+/** Marks added lines that are filled in: blank lines, and comments, imports and boilerplate if `fillIn` says so. */
 export function markAuto(lines: DiffLine[], languageId: string, fillIn: FillIn): DiffLine[] {
   const rules = RULES[languageId];
   let mode: Mode = { in: 'code' };
@@ -108,8 +165,8 @@ export function markAuto(lines: DiffLine[], languageId: string, fillIn: FillIn):
     let auto = l.text.trim() === '';
     if (rules && !auto) {
       const result = step(l.text, mode, rules, previous);
-      auto = result.is !== null && fillIn[result.is === 'import' ? 'imports' : 'comments'];
-      if (result.is === null && mode.in !== 'comment') previous = bare(l.text.trim(), rules);
+      auto = result.is !== null && fillIn[result.is];
+      if ((result.is === null || result.is === 'boilerplate') && mode.in !== 'comment') previous = bare(l.text.trim(), rules);
       mode = result.next;
     }
     return l.kind === 'added' ? { ...l, auto } : l;

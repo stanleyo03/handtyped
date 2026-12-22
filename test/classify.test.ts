@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { commentMarkers, languageOf, markAuto } from '../src/core/classify.ts';
+import { KINDS } from '../src/core/kinds.ts';
 import { DEFAULTS } from '../src/core/preferences.ts';
 
 const { fillIn } = DEFAULTS;
@@ -112,4 +113,60 @@ test('imports and comments can be typed instead of filled in', () => {
 test('comments are shown with the markers of the file they belong to', () => {
   const cases = { 'a.ts': '//', 'b/c.PY': '#', 'a.sql': '--', 'a.bat': 'REM', 'a.css': '/* */', 'a.scss': '//', 'a.html': '<!-- -->', 'a.vue': '<!-- -->', 'run.sh': '#', Makefile: '#', 'a.xyz': '//' };
   for (const [path, expected] of Object.entries(cases)) assert.equal(commentMarkers(path).join('').replace(/ +/g, ' ').trim(), expected, path);
+});
+
+test('the setup of an HTML page is filled in, and its content is typed', () => {
+  assert.deepEqual(
+    typed(
+      'html',
+      '<!DOCTYPE html>', '<html lang="en">', '<head>', '  <meta charset="utf-8">', '  <meta', '    name="description"', '    content="x"', '  />', '  <title>Shop</title>',
+      '  <link rel="stylesheet" href="a.css">', '  <script src="a.js" defer></script>', '  <style>', '</head>', '<body>', '  <!-- note', '  more -->', '  <main id="app">Hi</main>',
+      '  <script>', '</body>', '</html>',
+    ),
+    ['  <style>', '  <main id="app">Hi</main>', '  <script>'],
+  );
+  assert.deepEqual(typed('html', '<html><head><title>A</title></head><body>', '<p>x</p>'), ['<p>x</p>']);
+});
+
+test('HTML that only resembles page setup is typed', () => {
+  const code = ['<header>', '<body onload="go()">', '<title>A</title><p>x</p>', '<script src="a.js">go()</script>', '<!-- a --><p>x</p>', '<metadata>'];
+  assert.deepEqual(typed('html', ...code), code);
+});
+
+test('boilerplate in other languages', () => {
+  const cases: [language: string, filled: string[], typed: string[]][] = [
+    ['typescript', ["'use strict';", '"use client"'], ["use('strict');"]],
+    ['python', ['if __name__ == "__main__":', "if __name__ == '__main__':"], ['if name == "__main__":']],
+    ['cpp', ['#pragma once', '#ifndef CART_H', '#define CART_H', '#endif  // CART_H', 'using namespace std;', 'int main(int argc, char** argv) {', 'int main()'], ['#define MAX 3', '#ifdef DEBUG', 'int mainly() {']],
+    ['java', ['public static void main(String[] args) {', '@Override'], ['public static void go(String[] args) {']],
+    ['csharp', ['using System.Text;', 'global using X;', 'namespace Shop.Cart;', 'static void Main(string[] args)', '/// <summary>'], ['using var file = Open();', 'using (var f = Open()) {']],
+    ['kotlin', ['package a.b', 'import a.b.C', 'fun main() {'], ['fun go() {']],
+    ['go', ['package main', 'func main() {'], ['func mainly() {']],
+    ['rust', ['fn main() {'], ['fn go() {']],
+    ['swift', ['import SwiftUI', '@testable import App'], ['important()']],
+    ['php', ['<?php', 'declare(strict_types=1);', 'namespace App;', 'use App\\Models\\User;', "require_once 'a.php';", '# note'], ['use Sortable;', '#[Pure]']],
+    ['ruby', ["require 'json'", "require_relative 'a'", '# note', '=begin', 'text', '=end'], ['required = 1']],
+    ['r', ['library(dplyr)', '# note'], ['x <- 1']],
+    ['sql', ['-- note', '/* note */'], ['select 1;']],
+    ['shell', ['#!/bin/bash', 'set -euo pipefail', 'source ./a.sh', '. ./a.sh'], ['./a.sh', 'set x']],
+    ['powershell', ['<# note', '#>', 'Import-Module A'], ['Get-Item a']],
+    ['bat', ['@echo off', 'REM note', 'rem note', ':: note'], ['echo off']],
+    ['css', ['@charset "utf-8";', '@import url(https://x.y/a.css);', '@use "a";', '/* note */'], ['.a { color: red; }', '@media print {']],
+    ['vue', ['<script setup lang="ts">', "import { ref } from 'vue';", '</script>', '<template>', '</template>', '<style scoped>', '</style>', '<!-- note -->'], ['<template v-if="a">', 'const a = ref(1);']],
+  ];
+  for (const [language, filled, code] of cases) assert.deepEqual(typed(language, ...filled, ...code), code, language);
+});
+
+test('boilerplate can be typed instead of filled in', () => {
+  const lines = ['<!DOCTYPE html>', '<meta', 'charset="utf-8">', '<!-- a -->', '<p>'].map((text) => ({ kind: 'added' as const, text }));
+  const auto = (change: Partial<typeof fillIn>) => markAuto(lines, 'html', { ...fillIn, ...change }).map((l) => (l.auto ? '-' : 'T')).join('');
+  assert.equal(auto({}), '----T');
+  assert.equal(auto({ boilerplate: false }), 'TTT-T');
+});
+
+test('every language in the file checklist is recognised', () => {
+  const plain = ['Markdown', 'JSON', 'YAML', 'Plain text'];
+  for (const { label, patterns } of KINDS.filter((k) => !plain.includes(k.label))) {
+    for (const pattern of patterns) assert.notEqual(languageOf(pattern), 'plaintext', `${label} ${pattern}`);
+  }
 });

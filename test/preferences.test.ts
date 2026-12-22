@@ -15,7 +15,7 @@ test('valid settings are used', () => {
   const values = {
     minAccuracy: 75, exclude: ['*.css'], comments: 'verbose', maxLines: 40, onMistake: 'wait',
     theme: 'nord', syntaxHighlighting: false, quickCheck: false,
-    fillIn: { imports: false, comments: false, semicolons: true, commas: true, brackets: true, quotes: true },
+    fillIn: { imports: false, comments: false, boilerplate: false, semicolons: true, commas: true, brackets: true, quotes: true },
   };
   assert.deepEqual(read(values), values);
 });

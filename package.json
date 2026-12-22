@@ -116,6 +116,11 @@
               "default": true,
               "description": "Comments already in the code"
             },
+            "boilerplate": {
+              "type": "boolean",
+              "default": true,
+              "description": "Boilerplate, such as the head of an HTML page or the start of a main function"
+            },
             "semicolons": {
               "type": "boolean",
               "default": false,
@@ -140,6 +145,7 @@
           "default": {
             "imports": true,
             "comments": true,
+            "boilerplate": true,
             "semicolons": false,
             "commas": false,
             "brackets": false,

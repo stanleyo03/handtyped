@@ -16,7 +16,7 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 
 ## Typing a change
 
-- Indentation, blank lines, comments, imports and special characters are filled in for you.
+- Indentation, blank lines, comments, imports, boilerplate (such as the head of an HTML page) and special characters are filled in for you.
 - Mistakes turn red and the cursor moves on. Backspace to fix them.
 - Pasting and autocomplete are off. To reach the buttons from the keyboard, press Esc and then Tab.
 - Your speed counts only while you type. Pauses longer than five seconds are left out.
@@ -37,7 +37,7 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 |---|---|---|
 | `typecode.minAccuracy` | `90` | Accuracy needed to apply a change |
 | `typecode.comments` | `default` | Comments while you type: `none`, `default` or `verbose` |
-| `typecode.fillIn` | imports, comments | What is filled in for you. You can add semicolons, commas, brackets and quotes |
+| `typecode.fillIn` | imports, comments, boilerplate | What is filled in for you. You can add semicolons, commas, brackets and quotes |
 | `typecode.maxLines` | `0` | Most lines you type per change; the rest is filled in. `0` means no limit |
 | `typecode.onMistake` | `continue` | `continue` marks a wrong key red and moves on, `wait` holds the cursor until you press the right one |
 | `typecode.theme` | `vscode` | Colours of the typing tab and the progress page |

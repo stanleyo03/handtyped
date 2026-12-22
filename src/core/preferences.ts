@@ -1,6 +1,6 @@
 import { THEMES } from './themes.ts';
 
-export type FillIn = Record<'imports' | 'comments' | 'semicolons' | 'commas' | 'brackets' | 'quotes', boolean>;
+export type FillIn = Record<'imports' | 'comments' | 'boilerplate' | 'semicolons' | 'commas' | 'brackets' | 'quotes', boolean>;
 export type CommentLevel = 'none' | 'default' | 'verbose';
 
 export type Preferences = {
@@ -22,7 +22,7 @@ export const DEFAULTS: Preferences = {
   minAccuracy: 90,
   exclude: ['*.md', '*.json', '*.lock', '*.yml', '*.yaml', '*.txt'],
   comments: 'default',
-  fillIn: { imports: true, comments: true, semicolons: false, commas: false, brackets: false, quotes: false },
+  fillIn: { imports: true, comments: true, boilerplate: true, semicolons: false, commas: false, brackets: false, quotes: false },
   maxLines: 0,
   onMistake: 'continue',
   theme: 'vscode',
@@ -48,6 +48,7 @@ export function readPreferences(get: (key: string) => unknown): Preferences {
     fillIn: {
       imports: flag('imports'),
       comments: flag('comments'),
+      boilerplate: flag('boilerplate'),
       semicolons: flag('semicolons'),
       commas: flag('commas'),
       brackets: flag('brackets'),
