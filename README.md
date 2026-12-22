@@ -1,0 +1,51 @@
+# TypeCode
+
+Type the code your AI agent proposes before it lands, and learn it as you go.
+
+When Claude Code wants to change a file, TypeCode opens the change in VS Code and Claude waits. You type the new code over grey text, like a typing test, and the change is applied once you finish with at least 90% accuracy. Your typos never reach your files: Claude applies its own version.
+
+## Set up
+
+You need VS Code 1.100 or later, Claude Code 2.1.295 or later, and [Node.js](https://nodejs.org) 18 or later on your PATH.
+
+1. Install the extension and open your project in VS Code.
+2. Run **TypeCode: Enable for This Workspace** from the Command Palette.
+3. Ask Claude Code for a change, in any terminal.
+
+Enabling adds a hook to `.claude/settings.local.json`. That file holds a path from your computer, so keep it out of version control. **TypeCode: Disable for This Workspace** removes the hook again. Disable it in each project before uninstalling the extension, or edits there will stay blocked.
+
+## Typing a change
+
+- Indentation, blank lines, comments, imports and special characters are filled in for you.
+- Mistakes turn red and the cursor moves on. Backspace to fix them.
+- Pasting and autocomplete are off.
+- Your speed counts only while you type. Pauses longer than five seconds are left out.
+- **Explain this** explains the code you select, or the current line. It shows what VS Code knows about a name, then asks Claude. This uses your Claude Code login and counts towards your usage.
+- **Reject** sends the change back to Claude with your reason.
+- You can close the tab and come back through the status bar. What you typed is kept until VS Code closes.
+
+## Settings
+
+| Setting | Default | |
+|---|---|---|
+| `typecode.minAccuracy` | `90` | Accuracy needed to apply a change |
+| `typecode.exclude` | `*.md`, `*.json`, `*.lock`, `*.yml`, `*.yaml`, `*.txt` | Files you do not have to type |
+| `typecode.claudePath` | `claude` | Claude Code program used for explanations |
+| `typecode.explainModel` | `haiku` | Model used for explanations |
+
+## Limits
+
+- Claude can also change files by running shell commands, and edits notebooks with a separate tool. TypeCode does not catch either.
+- If VS Code is closed, edits in an enabled project are blocked, including files you excluded.
+- Only Claude Code is supported.
+- Code in the typing tab has no syntax colours yet.
+
+## Development
+
+```
+npm install
+npm run verify            # typecheck, lint, build and test
+node test/harness.ts      # the typing tab in a browser, without VS Code
+```
+
+Press F5 in VS Code to try the extension in a new window.
