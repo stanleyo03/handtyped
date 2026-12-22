@@ -4,6 +4,7 @@
   "description": "Type the code your AI agent proposes before it lands, and learn it as you go.",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "publisher": "typecode",
   "type": "module",
   "engines": {

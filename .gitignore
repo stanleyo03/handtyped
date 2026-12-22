@@ -1,5 +1,24 @@
+# Installed and built
 node_modules/
 dist/
 *.vsix
-.claude/settings.local.json
+
+# Logs, system files and secrets
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+
+# Personal AI tool setup. CLAUDE.md is shared on purpose.
+.agent-init/
+.claude/
+.codex/
+.mcp.json
 .playwright-mcp/
+.superpowers/
+AGENTS.md
+
+# Private notes
+docs/launch.md
