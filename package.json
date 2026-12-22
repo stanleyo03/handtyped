@@ -14,6 +14,77 @@
     "Other"
   ],
   "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "TypeCode changes Claude Code settings and runs Claude Code."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "typecode.enable",
+        "category": "TypeCode",
+        "title": "Enable for This Workspace"
+      },
+      {
+        "command": "typecode.disable",
+        "category": "TypeCode",
+        "title": "Disable for This Workspace"
+      },
+      {
+        "command": "typecode.show",
+        "category": "TypeCode",
+        "title": "Show Current Change"
+      }
+    ],
+    "configuration": {
+      "title": "TypeCode",
+      "properties": {
+        "typecode.minAccuracy": {
+          "type": "number",
+          "default": 90,
+          "minimum": 0,
+          "maximum": 100,
+          "markdownDescription": "Accuracy, in percent, needed to apply a change."
+        },
+        "typecode.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "*.md",
+            "*.json",
+            "*.lock",
+            "*.yml",
+            "*.yaml",
+            "*.txt"
+          ],
+          "markdownDescription": "Files you do not have to type. `*` matches within a name and `**` across folders. Patterns without a slash match the file name anywhere."
+        },
+        "typecode.claudePath": {
+          "type": "string",
+          "default": "claude",
+          "scope": "machine",
+          "markdownDescription": "Claude Code program used to explain code."
+        },
+        "typecode.explainModel": {
+          "type": "string",
+          "default": "haiku",
+          "scope": "machine",
+          "markdownDescription": "Claude model used to explain code, such as `haiku` or `sonnet`."
+        }
+      }
+    }
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

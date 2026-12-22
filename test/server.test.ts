@@ -156,3 +156,13 @@ test('hook blocks on malformed input', async (t) => {
     assert.equal((await hook(s, bad).done).output?.permissionDecision, 'deny');
   }
 });
+
+test('a folder added later is found by the hook', async (t) => {
+  const s = setup(t);
+  const server = await startServer({ folders: [], instanceDir: s.instanceDir, handle: async () => ({ type: 'allow' }) });
+  t.after(() => server.dispose());
+  const file = path.join(s.project, 'a.ts');
+  assert.equal((await hook(s, input(file)).done).output?.permissionDecision, 'deny');
+  await server.setFolders([s.project]);
+  assert.equal((await hook(s, input(file)).done).output?.permissionDecision, 'allow');
+});

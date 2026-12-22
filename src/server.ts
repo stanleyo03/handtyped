@@ -14,7 +14,7 @@ export type ServerOptions = {
   handle(raw: unknown, signal: AbortSignal): Promise<Decision>;
 };
 
-export type Server = { port: number; dispose(): Promise<void> };
+export type Server = { port: number; setFolders(folders: string[]): Promise<void>; dispose(): Promise<void> };
 
 export async function startServer({ folders, instanceDir, handle }: ServerOptions): Promise<Server> {
   const token = randomBytes(32).toString('hex');
@@ -57,11 +57,15 @@ export async function startServer({ folders, instanceDir, handle }: ServerOption
 
   const file = path.join(instanceDir, `${process.pid}.json`);
   await fs.mkdir(instanceDir, { recursive: true, mode: 0o700 });
-  await fs.rm(file, { force: true });
-  await fs.writeFile(file, JSON.stringify({ port, token, folders }), { mode: 0o600 });
+  const setFolders = async (open: string[]) => {
+    await fs.rm(file, { force: true }); // So that `mode` applies even if a crashed window left the file.
+    await fs.writeFile(file, JSON.stringify({ port, token, folders: open }), { mode: 0o600 });
+  };
+  await setFolders(folders);
 
   return {
     port,
+    setFolders,
     async dispose() {
       const closed = new Promise((resolve) => server.close(resolve));
       server.closeAllConnections();

@@ -1,0 +1,17 @@
+import { copyFile, rm } from 'node:fs/promises';
+import * as esbuild from 'esbuild';
+
+const common = { bundle: true, logLevel: 'warning' };
+await rm('dist', { recursive: true, force: true });
+await Promise.all([
+  esbuild.build({
+    ...common, entryPoints: ['src/extension.ts'], outfile: 'dist/extension.cjs',
+    platform: 'node', format: 'cjs', target: 'node20', external: ['vscode'],
+  }),
+  esbuild.build({
+    ...common, entryPoints: ['src/hook/typecode-hook.ts'], outfile: 'dist/typecode-hook.mjs',
+    platform: 'node', format: 'esm', target: 'node18',
+  }),
+  esbuild.build({ ...common, entryPoints: ['src/webview/main.ts'], outfile: 'dist/webview.js', format: 'iife', target: 'chrome128' }),
+]);
+await copyFile('src/webview/style.css', 'dist/webview.css');
