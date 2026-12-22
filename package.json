@@ -1,0 +1,33 @@
+{
+  "name": "typecode",
+  "displayName": "TypeCode",
+  "description": "Type the code your AI agent proposes before it lands, and learn it as you go.",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "typecode",
+  "type": "module",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Education",
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "build": "node esbuild.mjs",
+    "test": "node esbuild.mjs && node --test \"test/*.test.ts\"",
+    "vscode:prepublish": "npm run verify",
+    "verify": "npm run typecheck && npm run lint && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/vscode": "^1.100.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}
