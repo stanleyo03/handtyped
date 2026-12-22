@@ -110,6 +110,6 @@ test('imports and comments can be typed instead of filled in', () => {
 });
 
 test('comments are shown with the markers of the file they belong to', () => {
-  const cases = { 'a.ts': '//', 'b/c.PY': '#', 'a.sql': '--', 'a.css': '/* */', 'a.scss': '//', 'a.html': '<!-- -->', 'a.vue': '<!-- -->', 'run.sh': '#', Makefile: '#', 'a.xyz': '//' };
+  const cases = { 'a.ts': '//', 'b/c.PY': '#', 'a.sql': '--', 'a.bat': 'REM', 'a.css': '/* */', 'a.scss': '//', 'a.html': '<!-- -->', 'a.vue': '<!-- -->', 'run.sh': '#', Makefile: '#', 'a.xyz': '//' };
   for (const [path, expected] of Object.entries(cases)) assert.equal(commentMarkers(path).join('').replace(/ +/g, ' ').trim(), expected, path);
 });

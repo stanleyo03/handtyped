@@ -5,13 +5,15 @@ const IGNORE_KEYS_MS = 500;
 
 const $ = (id: string) => document.getElementById(id)!;
 
-let shown: { id: string; check: Check; done: (correct: boolean | null) => void } | undefined;
+type Actions = { answer(correct: boolean): void; leave(): void };
+
+let shown: { id: string; check: Check; actions: Actions } | undefined;
 let answered: boolean | null = null;
 let since = 0;
 
-export function showCheck(id: string, check: Check, done: (correct: boolean | null) => void): void {
+export function showCheck(id: string, check: Check, actions: Actions): void {
   if (shown?.id === id) return; // Sent again after a settings change; keep the answer.
-  shown = { id, check, done };
+  shown = { id, check, actions };
   answered = null;
   since = performance.now();
   $('question').textContent = check.question;
@@ -41,8 +43,9 @@ export function hideCheck(): void {
 
 function choose(i: number): void {
   if (!shown || answered !== null) return;
-  const { check } = shown;
+  const { check, actions } = shown;
   answered = i === check.correct;
+  actions.answer(answered);
   [...$('options').children].forEach((el, j) => {
     (el as HTMLButtonElement).disabled = true;
     if (j === check.correct) el.classList.add('right');
@@ -57,7 +60,7 @@ function choose(i: number): void {
 function leave(): void {
   const current = shown;
   shown = undefined;
-  current?.done(answered);
+  current?.actions.leave();
 }
 
 $('leave').addEventListener('click', leave);
@@ -71,3 +74,17 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' || (e.key === 'Enter' && answered !== null)) leave();
   else if (e.key !== ' ' && shown.check.options[option] !== undefined) choose(option);
 });
+
+// A key held down to leave the question must not go on to type into the next change.
+let leftWith: string | undefined;
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if (!e.repeat) leftWith = shown ? e.key : undefined;
+    else if (!shown && e.key === leftWith) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  },
+  { capture: true },
+);

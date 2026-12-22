@@ -9,7 +9,7 @@ await Promise.all([
     platform: 'node', format: 'cjs', target: 'node20', external: ['vscode'],
   }),
   esbuild.build({
-    ...common, entryPoints: ['src/highlighter.ts'], outfile: 'dist/highlighter.cjs',
+    ...common, entryPoints: ['src/highlightWorker.ts'], outfile: 'dist/highlighter.cjs',
     platform: 'node', format: 'cjs', target: 'node20', minify: true,
   }),
   esbuild.build({

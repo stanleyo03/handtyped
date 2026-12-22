@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import * as vscode from 'vscode';
 import { buildCheckPrompt, type Check, parseCheck } from './core/check.ts';
@@ -13,7 +12,7 @@ import type { Snooze } from './core/snooze.ts';
 import { start, stats, targets, typableLines } from './core/typing.ts';
 import type { Change, TypingState } from './core/types.ts';
 import { syntaxFor } from './editorTheme.ts';
-import type * as Highlighter from './highlighter.ts';
+import { HighlightClient } from './highlightClient.ts';
 import type { FromWebview, ToWebview } from './messages.ts';
 import { claudeProgram, preferences, savePreference } from './settings.ts';
 import { pageHtml } from './webview/html.ts';
@@ -39,6 +38,7 @@ export class TypingPanel implements vscode.Disposable {
   private readonly record: (entry: Entry) => void;
   private panel: vscode.WebviewPanel | undefined;
   private progress: { id: string; state: TypingState } | undefined;
+  private readonly highlighter: HighlightClient;
   private colors: { key: string; lines: Promise<ShadedLine[]> } | undefined;
   private explaining: AbortController | undefined;
   private readonly comments = new CommentStore((prompt, signal) =>
@@ -51,13 +51,14 @@ export class TypingPanel implements vscode.Disposable {
   /** The last change that was typed to the end. Its question may still arrive if nothing follows. */
   private finished: string | undefined;
   /** The question on screen. The next change waits until it is answered, skipped or closed. */
-  private asking: { id: string; check: Check } | undefined;
+  private asking: { id: string; check: Check; answered?: boolean } | undefined;
 
   constructor({ extensionUri, queue, snooze, record }: PanelOptions) {
     this.extensionUri = extensionUri;
     this.queue = queue;
     this.snooze = snooze;
     this.record = record;
+    this.highlighter = new HighlightClient(path.join(extensionUri.fsPath, 'dist', 'highlighter.cjs'));
     queue.onChange(() => this.refresh());
   }
 
@@ -80,6 +81,7 @@ export class TypingPanel implements vscode.Disposable {
   dispose(): void {
     this.comments.forget();
     this.question?.abort.abort();
+    this.highlighter.dispose();
     this.panel?.dispose();
   }
 
@@ -109,7 +111,7 @@ export class TypingPanel implements vscode.Disposable {
 
   private sendCurrent(): void {
     this.send({ type: 'theme', theme: preferences().theme });
-    if (this.asking) return this.send({ type: 'check', ...this.asking });
+    if (this.asking) return this.send({ type: 'check', id: this.asking.id, check: this.asking.check });
     const change = this.queue.current();
     if (!change) return this.send({ type: 'empty', note: this.snooze.active() ? SNOOZED : undefined });
     if (this.progress?.id !== change.id) this.progress = { id: change.id, state: start() };
@@ -147,11 +149,11 @@ export class TypingPanel implements vscode.Disposable {
 
   private async colorChange(change: Change, themeId: string): Promise<ShadedLine[]> {
     if (!change.source) return [];
-    const { theme, bg } = await syntaxFor(themeId);
-    const file = path.join(this.extensionUri.fsPath, 'dist', 'highlighter.cjs');
-    const { highlight } = createRequire(file)(file) as typeof Highlighter;
-    const colored = await highlight(change.source, change.path, theme);
-    return colored ? shadeLines(change.lines, colored, bg ?? colored.bg, colored.fg) : [];
+    const { theme, bands } = await syntaxFor(themeId);
+    const { before, after } = change.source;
+    const needed = { before: change.lines.some((l) => l.kind === 'removed') ? before : '', after };
+    const colored = await this.highlighter.highlight(needed, change.path, theme);
+    return colored ? shadeLines(change.lines, colored, bands) : [];
   }
 
   private async sendComments(change: Change): Promise<void> {
@@ -192,7 +194,7 @@ export class TypingPanel implements vscode.Disposable {
 
   private ask({ id, check }: Question): void {
     this.question = undefined;
-    if (check) this.asking = { id, check };
+    if (check && preferences().quickCheck) this.asking = { id, check };
   }
 
   private complete(change: Change, state: TypingState): void {
@@ -239,7 +241,10 @@ export class TypingPanel implements vscode.Disposable {
 
   private receive(message: FromWebview): void {
     const current = this.queue.current();
-    if (message.type === 'ready') return this.sendCurrent();
+    if (message.type === 'ready') {
+      if (this.asking?.answered) this.asking = undefined; // The tab was hidden after the answer was given.
+      return this.sendCurrent();
+    }
     if (message.type === 'snooze' || message.type === 'openProgress') {
       void vscode.commands.executeCommand(message.type === 'snooze' ? 'typecode.snooze' : 'typecode.progress');
       return;
@@ -248,9 +253,14 @@ export class TypingPanel implements vscode.Disposable {
       void this.save(savePreference('theme', message.theme));
       return;
     }
+    if (message.type === 'checkAnswered') {
+      if (message.id !== this.asking?.id || this.asking.answered) return;
+      this.asking.answered = true;
+      this.record({ type: 'check', at: Date.now(), correct: message.correct });
+      return;
+    }
     if (message.type === 'checkDone') {
       if (message.id !== this.asking?.id) return;
-      if (message.correct !== null) this.record({ type: 'check', at: Date.now(), correct: message.correct });
       this.asking = undefined;
       return this.sendCurrent();
     }

@@ -10,6 +10,7 @@ import { applyChoice, isTyped, KINDS, skippedPart } from './core/kinds.ts';
 import { isExcluded } from './core/paths.ts';
 import { ChangeQueue } from './core/queue.ts';
 import { Snooze } from './core/snooze.ts';
+import { THEME_SETTINGS } from './editorTheme.ts';
 import { History } from './history.ts';
 import { TypingPanel } from './panel.ts';
 import { ProgressPanel } from './progressPanel.ts';
@@ -97,6 +98,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     command('typecode.resume', resume),
     command('typecode.progress', () => progress.open()),
     vscode.workspace.onDidChangeConfiguration((e) => {
+      if (THEME_SETTINGS.some((key) => e.affectsConfiguration(key))) panel.recolor();
       if (!e.affectsConfiguration('typecode')) return;
       const { exclude } = preferences();
       queue.release((change) => isExcluded(change.path, exclude));

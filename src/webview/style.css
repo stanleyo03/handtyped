@@ -100,15 +100,16 @@ select {
   color: var(--ghost);
   background: var(--added);
   font-style: italic;
-  animation: appear 160ms ease-out;
 }
 .comment.current { color: var(--comment); }
 .comment span {
+  /* Only the text fades in, so that the band behind the code never shows a gap. */
+  animation: appear 160ms ease-out;
   display: block;
   max-width: max(20ch, min(96ch, 100cqi - var(--digits) * 1ch - 6ch - var(--indent) * 1ch));
 }
 @keyframes appear { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .comment { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .comment span { animation: none; } }
 [data-theme=focus] #code { font-size: calc(var(--vscode-editor-font-size, 14px) * 1.25); line-height: 1.8; }
 .gap { height: 14px; margin: 6px 0; border-block: 1px dashed var(--line); }
 

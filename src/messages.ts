@@ -23,8 +23,8 @@ export type FromWebview =
   | { type: 'openProgress' }
   | { type: 'snooze' }
   | { type: 'setTheme'; theme: string }
-  /** `correct` is null when the question was skipped. */
-  | { type: 'checkDone'; id: string; correct: boolean | null }
+  | { type: 'checkAnswered'; id: string; correct: boolean }
+  | { type: 'checkDone'; id: string }
   | { type: 'setComments'; level: CommentLevel }
   | { type: 'retryComments'; id: string }
   | { type: 'skipKind'; id: string }

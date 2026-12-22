@@ -507,13 +507,16 @@ window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
     applyTheme(data.theme);
     themes.value = data.theme;
   } else if (data.type === 'colors') {
-    if (data.id !== change?.id) return;
+    if (data.id !== change?.id || JSON.stringify(data.lines) === JSON.stringify(colors)) return; // Keeps any selection.
     colors = data.lines;
     rows.forEach((_, i) => renderCode(i));
   } else if (data.type === 'check') {
     clearWork();
     $('empty').hidden = true;
-    showCheck(data.id, data.check, (correct) => post({ type: 'checkDone', id: data.id, correct }));
+    showCheck(data.id, data.check, {
+      answer: (correct) => post({ type: 'checkAnswered', id: data.id, correct }),
+      leave: () => post({ type: 'checkDone', id: data.id }),
+    });
   } else if (data.type === 'empty') {
     clearWork();
     hideCheck();

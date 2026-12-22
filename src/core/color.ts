@@ -33,9 +33,19 @@ export function readable(color: string, backs: string[], towards: string, least:
 const UNTYPED_SHARE = 0.58;
 
 /** A syntax colour as shown once typed, and the faded version shown before that. */
-export function shades(color: string, bg: string, ink: string): [typed: string, ghost: string] {
-  const typed = readable(color, [bg], ink, 4.5);
+export function shades(color: string, bg: string): [typed: string, ghost: string] {
+  // Towards white or black, because the text colour is often grey and would wash the colour out.
+  const typed = readable(color, [bg], contrast('#ffffff', bg) > contrast('#000000', bg) ? '#ffffff' : '#000000', 4.5);
   return [typed, readable(mix(typed, bg, UNTYPED_SHARE), [bg], typed, 3)];
+}
+
+/** A colour that may be see-through, as it looks on `bg`. Null if it is not a colour. */
+export function onTop(value: unknown, bg: string): string | null {
+  const color = hex(value);
+  if (!color) return null;
+  const digits = (value as string).trim().slice(1);
+  const alpha = digits.length === 8 ? digits.slice(6) : digits.length === 4 ? digits[3]!.repeat(2) : 'ff';
+  return mix(color, bg, Number.parseInt(alpha, 16) / 255);
 }
 
 /** Turns `#rgb`, `#rgba` and `#rrggbbaa` into `#rrggbb`. Anything else gives null. */

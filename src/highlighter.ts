@@ -50,6 +50,12 @@ const THEMES: Record<string, () => Promise<{ default: ThemeRegistration }>> = {
   'light-plus': () => import('shiki/themes/light-plus.mjs'),
 };
 
+function loadBuiltIn(name: string): Promise<{ default: ThemeRegistration }> {
+  const load = THEMES[name];
+  if (!load) throw new Error(`There is no theme called ${name}.`);
+  return load();
+}
+
 const MAX_LINES = 5000;
 const MAX_LENGTH = 500_000;
 const MAX_LINE_LENGTH = 2000;
@@ -60,7 +66,7 @@ const names = new Map<string, string>();
 
 async function loadTheme(shiki: HighlighterCore, theme: SyntaxTheme | string): Promise<string> {
   if (typeof theme === 'string') {
-    if (!shiki.getLoadedThemes().includes(theme)) await shiki.loadTheme((await THEMES[theme]!()).default);
+    if (!shiki.getLoadedThemes().includes(theme)) await shiki.loadTheme((await loadBuiltIn(theme)).default);
     return theme;
   }
   const key = JSON.stringify(theme);
@@ -79,7 +85,7 @@ export async function highlight(
   { before, after }: { before: string; after: string },
   path: string,
   theme: SyntaxTheme | string,
-): Promise<(ColoredFile & { bg: string; fg: string }) | null> {
+): Promise<(ColoredFile & { fg: string }) | null> {
   const lang = syntaxLanguage(path);
   const tooLarge = (code: string) => code.length > MAX_LENGTH || code.split('\n').length > MAX_LINES;
   if (!lang || tooLarge(before) || tooLarge(after)) return null;
@@ -88,11 +94,10 @@ export async function highlight(
   const shiki = await highlighter;
   await shiki.loadLanguage(LANGUAGES[lang]!);
   const name = await loadTheme(shiki, theme);
-  const { bg, fg } = shiki.getTheme(name);
-  const plain = hex(fg) ?? '#808080';
+  const plain = hex(shiki.getTheme(name).fg) ?? '#808080';
   const color = (code: string): ColoredLine[] =>
     shiki
       .codeToTokensBase(code, { lang, theme: name, tokenizeMaxLineLength: MAX_LINE_LENGTH })
       .map((line) => line.map((token) => [token.content.length, hex(token.color) ?? plain]));
-  return { before: color(before), after: color(after), bg: hex(bg) ?? '#000000', fg: plain };
+  return { before: color(before), after: color(after), fg: plain };
 }

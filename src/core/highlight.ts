@@ -4,6 +4,8 @@ import type { DiffLine } from './types.ts';
 /** One line's colours from left to right, as lengths of text. */
 export type ColoredLine = [length: number, color: string][];
 export type ColoredFile = { before: ColoredLine[]; after: ColoredLine[] };
+/** The colours behind unchanged, added and removed lines. */
+export type Bands = { bg: string; added: string; removed: string };
 /** A length of text, its colour once typed, and its colour before that. */
 export type ShadedLine = [length: number, typed: string, ghost: string][];
 
@@ -21,16 +23,18 @@ export function syntaxLanguage(path: string): string | null {
 }
 
 /** Picks out the colours of the lines on show, and adds the faded colour each has before it is typed. */
-export function shadeLines(lines: DiffLine[], { before, after }: ColoredFile, bg: string, ink: string): ShadedLine[] {
+export function shadeLines(lines: DiffLine[], { before, after }: ColoredFile, bands: Bands): ShadedLine[] {
   const known = new Map<string, [string, string]>();
-  const shade = (color: string) => {
-    const pair = known.get(color) ?? shades(color, bg, ink);
-    known.set(color, pair);
+  const shade = (color: string, back: string) => {
+    const key = color + back;
+    const pair = known.get(key) ?? shades(color, back);
+    known.set(key, pair);
     return pair;
   };
   return lines.map(({ kind, text, oldNo, newNo }) => {
     const colored = (kind === 'removed' ? before[oldNo! - 1] : after[newNo! - 1]) ?? [];
+    const back = kind === 'context' ? bands.bg : bands[kind];
     const length = colored.reduce((n, [part]) => n + part, 0);
-    return length === text.length ? colored.map(([part, color]) => [part, ...shade(color)]) : [];
+    return length === text.length ? colored.map(([part, color]) => [part, ...shade(color, back)]) : [];
   });
 }

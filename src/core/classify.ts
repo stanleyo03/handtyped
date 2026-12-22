@@ -40,6 +40,7 @@ export function languageOf(path: string): string {
 const MARKERS: [pattern: RegExp, open: string, close: string][] = [
   [/\.(pyi?|rb|r|sh|bash|ps1|ya?ml|toml)$|(^|\/)(Makefile|Dockerfile)$/i, '# ', ''],
   [/\.(sql|lua)$/i, '-- ', ''],
+  [/\.bat$/i, 'REM ', ''],
   [/\.css$/i, '/* ', ' */'],
   [/\.(html?|vue|svelte|astro|md|xml)$/i, '<!-- ', ' -->'],
 ];
