@@ -14,12 +14,20 @@ export type Change = {
   lines: DiffLine[];
   /** How many places the edit applies to (more than 1 only for replace_all). */
   occurrences: number;
+  /** Punctuation that is filled in for the user instead of typed. */
+  filled?: string;
+  /** Set when the user types only the first `typed` of `total` lines. */
+  limit?: { typed: number; total: number };
 };
 
 /** One character the user has to type. `line` indexes Change.lines; '\n' ends a line. */
 export type Target = { line: number; col: number; char: string };
 
-/** `typed` holds one entry per target position, right or wrong. */
-export type TypingState = { typed: string[]; activeMs: number; lastKeyAt: number | null };
+/**
+ * `typed` holds one entry per target position, right or wrong. `mistakes` counts wrong keys that
+ * were held back instead, when the cursor waits for the right one.
+ */
+export type TypingState = { typed: string[]; activeMs: number; lastKeyAt: number | null; mistakes: number };
 
-export type Stats = { progress: number; accuracy: number; wpm: number; finished: boolean };
+/** `textAccuracy` ignores mistakes that never made it into the text. */
+export type Stats = { progress: number; accuracy: number; textAccuracy: number; wpm: number; finished: boolean };

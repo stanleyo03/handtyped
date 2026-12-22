@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DiffLine, TypingState } from '../src/core/types.ts';
-import { backspace, press, start, stats, targets } from '../src/core/typing.ts';
+import { backspace, limitLines, press, start, stats, targets } from '../src/core/typing.ts';
 
 const added = (text: string, auto = false): DiffLine => ({ kind: 'added', text, auto });
 const chars = (lines: DiffLine[]) => targets(lines).map((t) => t.char).join('');
@@ -86,7 +86,7 @@ test('fixing a typo restores accuracy', () => {
 
 test('WPM is correct characters / 5 per active minute', () => {
   const t = targets([added('a'.repeat(49))]);
-  const s: TypingState = { typed: t.map((x) => x.char), activeMs: 60_000, lastKeyAt: 0 };
+  const s: TypingState = { typed: t.map((x) => x.char), activeMs: 60_000, lastKeyAt: 0, mistakes: 0 };
   assert.equal(stats(t, s).wpm, 10);
 });
 
@@ -104,11 +104,46 @@ test('WPM is 0 before any time has passed', () => {
 });
 
 test('a change with nothing to type is already finished', () => {
-  assert.deepEqual(stats([], start()), { progress: 1, accuracy: 1, wpm: 0, finished: true });
+  assert.deepEqual(stats([], start()), { progress: 1, accuracy: 1, textAccuracy: 1, wpm: 0, finished: true });
 });
 
 test('progress is the share of positions typed', () => {
   const lines = [added('abc')];
   assert.equal(stats(targets(lines), type(lines, 'ax')).progress, 0.5);
   assert.equal(stats(targets(lines), type(lines, 'ax')).finished, false);
+});
+
+const without = (text: string, filled: string) => targets([added(text)], filled).map((t) => t.char).join('');
+
+test('punctuation that is filled in is not typed, and leaves no stray spaces', () => {
+  assert.equal(without('foo(a, b);', ';,()'), 'fooa b\n');
+  assert.equal(without('if (x) {', '(){}'), 'if x\n');
+  assert.equal(without('f( a ) + { b }', '(){}'), 'f a + b\n');
+  assert.equal(without('  });', '(){};'), '');
+  assert.equal(without("s = 'hi'", '\'"`'), 's = hi\n');
+  assert.equal(without('a  =  b;', ''), 'a  =  b;\n');
+});
+
+test('limitLines keeps the first lines that would be typed', () => {
+  const lines = [added('// c', true), added('a'), added(''), added('});'), added('b'), added('c')];
+  const auto = (max: number, filled = '') => limitLines(lines, filled, max).map((l) => !!l.auto);
+  assert.deepEqual(auto(2), [true, false, false, false, true, true]);
+  assert.deepEqual(auto(2, '(){};'), [true, false, false, false, false, true]);
+  assert.deepEqual(limitLines(lines, '', 0), lines);
+  assert.deepEqual(limitLines(lines, '', 4), lines);
+});
+
+test('when waiting for the right key, a wrong one counts but does not advance', () => {
+  const lines = [added('ab')];
+  const t = targets(lines);
+  let s = press(t, start(), 'x', 1000, true);
+  assert.deepEqual([s.typed, s.mistakes], [[], 1]);
+  s = press(t, press(t, s, 'a', 1100, true), 'b', 1200, true);
+  s = press(t, s, 'z', 1300, true);
+  assert.deepEqual([s.typed, s.mistakes], [['a', 'b'], 1]);
+  s = press(t, s, '\n', 1400, true);
+  const result = stats(t, s);
+  assert.equal(result.accuracy, 0.75);
+  assert.equal(result.textAccuracy, 1);
+  assert.equal(result.finished, true);
 });

@@ -4,10 +4,12 @@ import path from 'node:path';
 import { buildLines, parseHookInput, parseShellInput } from './change.ts';
 import { languageOf, markAuto } from './classify.ts';
 import { contains, isExcluded } from './paths.ts';
+import { filledCharacters, type Preferences } from './preferences.ts';
 import type { ChangeQueue, Decision } from './queue.ts';
 import { isIncidental, writtenFiles } from './shell.ts';
+import { limitLines, typableLines } from './typing.ts';
 
-export type IntakeOptions = { queue: ChangeQueue; folders(): string[]; exclude(): string[] };
+export type IntakeOptions = { queue: ChangeQueue; folders(): string[]; preferences(): Preferences };
 
 /** Claude Code matches some text loosely, such as curly quotes. It would apply this edit, so passing it on is not safe. */
 const MISMATCH =
@@ -26,14 +28,15 @@ export function folderOf(folders: string[], file: string): string | undefined {
 }
 
 /** Turns what Claude Code proposes into a queued change, or leaves it to Claude Code. */
-export function createHandler({ queue, folders, exclude }: IntakeOptions) {
+export function createHandler({ queue, folders, preferences }: IntakeOptions) {
   return async (raw: unknown, signal: AbortSignal): Promise<Decision> => {
+    const { exclude, fillIn, maxLines } = preferences();
     const shell = parseShellInput(raw);
     if (shell) {
       const written = writtenFiles(shell.tool, shell.command, shell.cwd).flatMap((file) => {
         const folder = folderOf(folders(), file);
         const relative = folder && (path.relative(folder, file).replaceAll('\\', '/') || 'files in this project');
-        return relative && !isIncidental(relative) && !isExcluded(relative, exclude()) ? [relative] : [];
+        return relative && !isIncidental(relative) && !isExcluded(relative, exclude) ? [relative] : [];
       });
       return written.length > 0 ? { type: 'deny', reason: shellReason(written) } : { type: 'pass' };
     }
@@ -43,15 +46,22 @@ export function createHandler({ queue, folders, exclude }: IntakeOptions) {
     const folder = folderOf(folders(), call.path);
     if (!folder) return { type: 'pass' };
     const relative = path.relative(folder, call.path).replaceAll('\\', '/');
-    if (isExcluded(relative, exclude())) return { type: 'pass' };
+    if (isExcluded(relative, exclude)) return { type: 'pass' };
 
     const before = await readIfExists(call.path);
     const languageId = languageOf(call.path);
-    const built = buildLines(call, before, (lines) => markAuto(lines, languageId));
+    const filled = filledCharacters(fillIn);
+    let total = 0;
+    const built = buildLines(call, before, (lines) => {
+      const marked = markAuto(lines, languageId, fillIn);
+      total = typableLines(marked, filled).length;
+      return limitLines(marked, filled, maxLines);
+    });
     if (!built) return { type: 'deny', reason: MISMATCH };
     if (built.lines.length === 0) return { type: 'pass' };
 
-    const change = { id: randomUUID(), path: relative, languageId, ...built };
+    const limit = maxLines > 0 && total > maxLines ? { typed: maxLines, total } : undefined;
+    const change = { id: randomUUID(), path: relative, languageId, filled, limit, ...built };
     const retryKey = createHash('sha256').update(JSON.stringify([call, before])).digest('hex');
     const decision = await queue.add(change, retryKey, signal);
     if (decision.type !== 'deny') return decision;

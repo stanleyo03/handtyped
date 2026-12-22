@@ -4,13 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { createHandler } from '../src/core/intake.ts';
+import { DEFAULTS, type Preferences } from '../src/core/preferences.ts';
 import { ChangeQueue } from '../src/core/queue.ts';
 
-function setup(t: TestContext, exclude: string[] = []) {
+function setup(t: TestContext, exclude: string[] = [], preferences: Partial<Preferences> = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'typecode-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const queue = new ChangeQueue();
-  const handle = createHandler({ queue, folders: () => [root], exclude: () => exclude });
+  const handle = createHandler({ queue, folders: () => [root], preferences: () => ({ ...DEFAULTS, exclude, ...preferences }) });
   const send = (tool_name: string, tool_input: object) =>
     handle({ session_id: 's', cwd: root, tool_name, tool_input }, new AbortController().signal);
   return { root, queue, send, handle, file: path.join(root, 'src', 'a.ts') };
@@ -131,4 +132,23 @@ test('other shell commands are left alone', async (t) => {
     `echo x > "${os.tmpdir().replaceAll('\\', '/')}/x.ts"`,
   ]) assert.deepEqual(await send('Bash', { command }), { type: 'pass' }, command);
   assert.equal((await send('Bash', { command: 3 })).type, 'deny');
+});
+
+test('preferences decide what is typed', async (t) => {
+  const { queue, send, file } = setup(t, [], {
+    maxLines: 1, fillIn: { ...DEFAULTS.fillIn, imports: false, semicolons: true },
+  });
+  void send('Write', { file_path: file, content: "import 'a';\ngo();\nstop();\n" });
+  await tick();
+  const change = queue.current()!;
+  assert.deepEqual(change.lines.map((l) => !!l.auto), [false, true, true]);
+  assert.equal(change.filled, ';');
+  assert.deepEqual(change.limit, { typed: 1, total: 3 });
+});
+
+test('no limit is reported when every line is typed', async (t) => {
+  const { queue, send, file } = setup(t, [], { maxLines: 5 });
+  void send('Write', { file_path: file, content: 'go();' });
+  await tick();
+  assert.equal(queue.current()!.limit, undefined);
 });

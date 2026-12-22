@@ -21,6 +21,8 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 - Pasting and autocomplete are off. To reach the buttons from the keyboard, press Esc and then Tab.
 - Your speed counts only while you type. Pauses longer than five seconds are left out.
 - **Explain this** explains the code you select, or the current line. It shows what VS Code knows about a name, then asks Claude. This uses your Claude Code login and counts towards your usage.
+- **Comments** above the code explain it as you type. **Default** covers complicated logic, **Verbose** explains nearly every line for a language you are new to, and **None** turns them off. Claude writes them for each change, which counts towards your usage. They are never saved to your files.
+- **Skip .css files** (or whatever the file is) lets Claude Code apply that kind of file itself, now and in future. **TypeCode: Choose Files to Type** shows the full list.
 - **Reject** sends the change back to Claude with your reason.
 - You can close the tab and come back through the status bar. What you typed is kept until VS Code closes.
 
@@ -29,9 +31,13 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 | Setting | Default | |
 |---|---|---|
 | `typecode.minAccuracy` | `90` | Accuracy needed to apply a change |
+| `typecode.comments` | `default` | Comments while you type: `none`, `default` or `verbose` |
+| `typecode.fillIn` | imports, comments | What is filled in for you. You can add semicolons, commas, brackets and quotes |
+| `typecode.maxLines` | `0` | Most lines you type per change; the rest is filled in. `0` means no limit |
+| `typecode.onMistake` | `continue` | `continue` marks a wrong key red and moves on, `wait` holds the cursor until you press the right one |
 | `typecode.exclude` | `*.md`, `*.json`, `*.lock`, `*.yml`, `*.yaml`, `*.txt` | Files you do not have to type |
-| `typecode.claudePath` | `claude` | Claude Code program used for explanations |
-| `typecode.explainModel` | `haiku` | Model used for explanations |
+| `typecode.claudePath` | `claude` | Claude Code program used for comments and explanations |
+| `typecode.explainModel` | `haiku` | Model used for comments and explanations |
 
 ## Limits
 

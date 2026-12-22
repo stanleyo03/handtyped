@@ -1,3 +1,4 @@
+import type { FillIn } from './preferences.ts';
 import type { DiffLine } from './types.ts';
 
 type Rules = {
@@ -47,39 +48,41 @@ function bare(t: string, rules: Rules): string {
 
 const depthOf = (t: string) => (t.match(/[({]/g)?.length ?? 0) - (t.match(/[)}]/g)?.length ?? 0);
 
-/** Classifies one line and returns the mode the next line starts in. `previous` is the last line of code. */
-function step(text: string, mode: Mode, rules: Rules, previous: string | undefined): { auto: boolean; next: Mode } {
+type Boilerplate = 'comment' | 'import';
+
+/** Says what kind of boilerplate a line is, if any, and returns the mode the next line starts in. `previous` is the last line of code. */
+function step(text: string, mode: Mode, rules: Rules, previous: string | undefined): { is: Boilerplate | null; next: Mode } {
   const t = text.trim();
   const code: Mode = { in: 'code' };
   if (mode.in === 'comment' || mode.in === 'string') {
     const at = t.indexOf(mode.close);
-    if (at < 0) return { auto: mode.in === 'comment', next: mode };
-    return { auto: mode.in === 'comment' && at + mode.close.length === t.length, next: code };
+    if (at < 0) return { is: mode.in === 'comment' ? 'comment' : null, next: mode };
+    return { is: mode.in === 'comment' && at + mode.close.length === t.length ? 'comment' : null, next: code };
   }
   if (mode.in === 'import') {
     const depth = mode.depth + depthOf(bare(t, rules));
-    return { auto: true, next: depth > 0 ? { in: 'import', depth } : code };
+    return { is: 'import', next: depth > 0 ? { in: 'import', depth } : code };
   }
-  if (rules.line.some((p) => t.startsWith(p))) return { auto: true, next: code };
+  if (rules.line.some((p) => t.startsWith(p))) return { is: 'comment', next: code };
   for (const [open, close] of rules.block) {
     if (!t.startsWith(open) || (rules.strings?.includes(open) && !startsDocstring(previous))) continue;
     const at = t.indexOf(close, open.length);
-    if (at < 0) return { auto: true, next: { in: 'comment', close } };
-    return { auto: at + close.length === t.length, next: code };
+    if (at < 0) return { is: 'comment', next: { in: 'comment', close } };
+    return { is: at + close.length === t.length ? 'comment' : null, next: code };
   }
   if (rules.imports.test(t)) {
     const depth = depthOf(bare(t, rules));
-    return { auto: true, next: depth > 0 ? { in: 'import', depth } : code };
+    return { is: 'import', next: depth > 0 ? { in: 'import', depth } : code };
   }
   const open = rules.strings?.find((q) => t.split(q).length % 2 === 0);
-  return { auto: false, next: open ? { in: 'string', close: open } : code };
+  return { is: null, next: open ? { in: 'string', close: open } : code };
 }
 
 /** A triple-quoted string is documentation at the top of a file or block, and data anywhere else. */
 const startsDocstring = (previous: string | undefined) => previous === undefined || previous.endsWith(':');
 
-/** Marks added lines that are boilerplate: blank lines, comments and imports. */
-export function markAuto(lines: DiffLine[], languageId: string): DiffLine[] {
+/** Marks added lines that are filled in: blank lines, and comments and imports if `fillIn` says so. */
+export function markAuto(lines: DiffLine[], languageId: string, fillIn: FillIn): DiffLine[] {
   const rules = RULES[languageId];
   let mode: Mode = { in: 'code' };
   let lastNo: number | undefined;
@@ -91,8 +94,8 @@ export function markAuto(lines: DiffLine[], languageId: string): DiffLine[] {
     let auto = l.text.trim() === '';
     if (rules && !auto) {
       const result = step(l.text, mode, rules, previous);
-      auto = result.auto;
-      if (!result.auto && mode.in !== 'comment') previous = bare(l.text.trim(), rules);
+      auto = result.is !== null && fillIn[result.is === 'import' ? 'imports' : 'comments'];
+      if (result.is === null && mode.in !== 'comment') previous = bare(l.text.trim(), rules);
       mode = result.next;
     }
     return l.kind === 'added' ? { ...l, auto } : l;

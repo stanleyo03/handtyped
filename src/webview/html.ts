@@ -12,7 +12,18 @@ export function pageHtml({ script, style, cspSource, nonce }: PageOptions): stri
 </head>
 <body>
 <header id="header" hidden>
-  <div class="title"><h1 id="path"></h1><span id="notes"></span></div>
+  <div class="title"><h1 id="path"></h1><span id="notes"></span>
+    <div class="controls">
+      <span id="comment-status" role="status"></span>
+      <button id="retry-comments" class="quiet" hidden>Try again</button>
+      <label>Comments <select id="comments">
+        <option value="none">None</option>
+        <option value="default">Default</option>
+        <option value="verbose">Verbose</option>
+      </select></label>
+      <button id="settings" class="quiet">Settings</button>
+    </div>
+  </div>
   <div id="progress" role="progressbar" aria-label="Typed so far" aria-valuemin="0" aria-valuemax="100"><div id="bar"></div></div>
 </header>
 <p id="result" role="status" hidden></p>
@@ -35,6 +46,7 @@ export function pageHtml({ script, style, cspSource, nonce }: PageOptions): stri
     <button id="apply" hidden>Apply change</button>
     <button id="explain" class="secondary" title="Explains the code you select, or the current line">Explain this</button>
     <button id="restart" class="secondary">Start over</button>
+    <button id="skip" class="secondary" title="Lets Claude Code apply these files itself, now and in future"></button>
     <button id="reject" class="secondary">Reject</button>
   </div>
   <form id="reject-form" hidden>

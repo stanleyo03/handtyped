@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { languageOf, markAuto } from '../src/core/classify.ts';
+import { DEFAULTS } from '../src/core/preferences.ts';
+
+const { fillIn } = DEFAULTS;
 
 /** Returns the added lines the user still has to type. */
 const typed = (lang: string, ...text: string[]) =>
-  markAuto(text.map((t) => ({ kind: 'added' as const, text: t })), lang).filter((l) => !l.auto).map((l) => l.text);
+  markAuto(text.map((t) => ({ kind: 'added' as const, text: t })), lang, fillIn).filter((l) => !l.auto).map((l) => l.text);
 
 test('blank lines are filled in for every language', () => {
   assert.deepEqual(typed('unknown', '', '   ', 'x'), ['x']);
@@ -61,12 +64,13 @@ test('context lines carry comment state into added lines, and are never marked',
   const out = markAuto(
     [{ kind: 'context', text: '/*' }, { kind: 'added', text: 'inside' }, { kind: 'context', text: '*/' }, { kind: 'added', text: 'code' }],
     'java',
+    fillIn,
   );
   assert.deepEqual(out.map((l) => !!l.auto), [false, true, false, false]);
 });
 
 test('removed lines do not affect what follows', () => {
-  const out = markAuto([{ kind: 'removed', text: '/*' }, { kind: 'added', text: 'code' }], 'java');
+  const out = markAuto([{ kind: 'removed', text: '/*' }, { kind: 'added', text: 'code' }], 'java', fillIn);
   assert.equal(!!out[1]?.auto, false);
 });
 
@@ -74,6 +78,7 @@ test('state does not leak across a gap between hunks', () => {
   const out = markAuto(
     [{ kind: 'context', text: '/*', newNo: 5 }, { kind: 'added', text: 'code', newNo: 40 }],
     'java',
+    fillIn,
   );
   assert.equal(!!out[1]?.auto, false);
 });
@@ -94,4 +99,12 @@ test('triple-quoted arguments are code, not docstrings', () => {
   const code = ['c.execute(', '    """', '    select 1', '    """', ')'];
   assert.deepEqual(typed('python', ...code), code);
   assert.deepEqual(typed('python', 'def f():  # note', '    """Doc."""', '    go()'), ['def f():  # note', '    go()']);
+});
+
+test('imports and comments can be typed instead of filled in', () => {
+  const lines = ["import {", '  a,', "} from 'a';", '', '/* one', ' two */', '// three', 'go();'].map((text) => ({ kind: 'added' as const, text }));
+  const auto = (change: Partial<typeof fillIn>) => markAuto(lines, 'typescript', { ...fillIn, ...change }).map((l) => (l.auto ? '-' : 'T')).join('');
+  assert.equal(auto({}), '-------T');
+  assert.equal(auto({ imports: false }), 'TTT----T');
+  assert.equal(auto({ comments: false }), '----TTTT');
 });

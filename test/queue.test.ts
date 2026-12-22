@@ -53,6 +53,16 @@ test('a rejected change must still be typed if proposed again', () => {
   assert.equal(q.size(), 1);
 });
 
+test('release leaves matching changes to Claude Code and keeps the rest', async () => {
+  const q = new ChangeQueue();
+  const a = q.add({ ...change('a'), path: 'a.css' }, 'ka', live());
+  void q.add(change('b'), 'kb', live());
+  const c = q.add({ ...change('c'), path: 'c.css' }, 'kc', live());
+  q.release((x) => x.path.endsWith('.css'));
+  assert.deepEqual([await a, await c], [{ type: 'pass' }, { type: 'pass' }]);
+  assert.deepEqual([q.current()?.id, q.size()], ['b', 1]);
+});
+
 test('listeners hear every change, and unknown ids are ignored', () => {
   const q = new ChangeQueue();
   let calls = 0;

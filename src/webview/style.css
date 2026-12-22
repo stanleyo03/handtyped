@@ -24,7 +24,17 @@ h1, h2, p, pre { margin: 0; font-size: inherit; }
 #code:focus { outline: none; }
 :focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
 
-.title { display: flex; flex-wrap: wrap; gap: 0 16px; padding: 10px 20px 8px; }
+.title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 20px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-left: auto; }
+#comment-status { color: var(--muted); }
+select {
+  margin-left: 4px;
+  padding: 2px 4px;
+  font: inherit;
+  color: var(--vscode-dropdown-foreground, var(--ink));
+  background: var(--vscode-dropdown-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-dropdown-border, var(--line));
+}
 #path { font-weight: 600; overflow-wrap: anywhere; }
 #notes { color: var(--muted); }
 #progress { height: 3px; background: var(--line); }
@@ -36,6 +46,7 @@ h1, h2, p, pre { margin: 0; font-size: inherit; }
 #work { flex: 1; min-height: 0; display: flex; }
 #code {
   position: relative;
+  container-type: inline-size;
   flex: 1;
   min-width: 0;
   overflow: auto;
@@ -66,6 +77,21 @@ h1, h2, p, pre { margin: 0; font-size: inherit; }
 .row.context, .row.auto { color: var(--muted); }
 .row.removed { color: var(--muted); background: var(--vscode-diffEditor-removedLineBackground); }
 .row.added { background: var(--vscode-diffEditor-insertedLineBackground); }
+.comment {
+  /* Never widens the code; wraps to what is visible instead. */
+  width: 0;
+  min-width: 100%;
+  padding: 4px 0 2px calc(var(--digits) * 1ch + 4ch + var(--indent) * 1ch);
+}
+.comment span {
+  display: block;
+  max-width: max(20ch, min(80ch, 100cqi - var(--digits) * 1ch - 8ch - var(--indent) * 1ch));
+  padding-left: 1ch;
+  border-left: 2px solid var(--vscode-textLink-foreground);
+  color: var(--ink);
+  font-family: var(--vscode-font-family, sans-serif);
+  line-height: 1.4;
+}
 .gap { height: 14px; margin: 6px 0; border-block: 1px dashed var(--line); }
 
 /* Ghost text turns to ink as it is typed. */
@@ -85,6 +111,7 @@ h1, h2, p, pre { margin: 0; font-size: inherit; }
   color: var(--vscode-editor-background);
   background: var(--vscode-editorCursor-foreground, var(--ink));
 }
+#input:focus ~ #lines .cursor.missed { color: var(--vscode-editor-background); background: var(--wrong); }
 .cursor.enter { padding: 0 2px; }
 
 /* Explanation */

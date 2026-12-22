@@ -41,6 +41,11 @@ export class ChangeQueue {
     this.finish(id, { type: 'deny', reason });
   }
 
+  /** Leaves every change that matches to Claude Code. */
+  release(matches: (change: Change) => boolean): void {
+    for (const { change } of this.entries.filter((e) => matches(e.change))) this.finish(change.id, { type: 'pass' });
+  }
+
   onChange(listener: () => void): void {
     this.listeners.push(listener);
   }

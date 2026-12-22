@@ -6,9 +6,12 @@ import { promisify } from 'node:util';
 import * as vscode from 'vscode';
 import { addHook, hasHook, removeHook } from './core/hookConfig.ts';
 import { createHandler } from './core/intake.ts';
+import { applyChoice, isTyped, KINDS } from './core/kinds.ts';
+import { isExcluded } from './core/paths.ts';
 import { ChangeQueue } from './core/queue.ts';
 import { TypingPanel } from './panel.ts';
 import { type Server, startServer } from './server.ts';
+import { preferences, savePreference } from './settings.ts';
 
 const HOOK_FILE = 'typecode-hook.mjs';
 let server: Server | undefined;
@@ -42,6 +45,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     command('typecode.show', () => panel.open()),
     command('typecode.enable', () => enable(context)),
     command('typecode.disable', disable),
+    command('typecode.chooseFiles', chooseFiles),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (!e.affectsConfiguration('typecode')) return;
+      const { exclude } = preferences();
+      queue.release((change) => isExcluded(change.path, exclude));
+      panel.refresh();
+    }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => void server?.setFolders(openFolders())),
   );
 
@@ -54,7 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     handle: createHandler({
       queue,
       folders: openFolders,
-      exclude: () => vscode.workspace.getConfiguration('typecode').get<string[]>('exclude', []),
+      preferences,
     }),
   });
 }
@@ -114,6 +124,15 @@ async function enable(context: vscode.ExtensionContext): Promise<void> {
   void vscode.window.showInformationMessage(
     'TypeCode is on for this project. Code that Claude Code proposes will open here for you to type.',
   );
+}
+
+async function chooseFiles(): Promise<void> {
+  const { exclude } = preferences();
+  const picked = await vscode.window.showQuickPick(
+    KINDS.map((kind) => ({ label: kind.label, description: kind.patterns.join(' '), picked: isTyped(kind, exclude) })),
+    { canPickMany: true, title: 'Files to type', placeHolder: 'Tick the kinds of files you want to type yourself' },
+  );
+  if (picked) await savePreference('exclude', applyChoice(exclude, picked.map((p) => p.label)));
 }
 
 async function disable(): Promise<void> {

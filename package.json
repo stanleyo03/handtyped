@@ -40,6 +40,11 @@
         "title": "Disable for This Workspace"
       },
       {
+        "command": "typecode.chooseFiles",
+        "category": "TypeCode",
+        "title": "Choose Files to Type"
+      },
+      {
         "command": "typecode.show",
         "category": "TypeCode",
         "title": "Show Current Change"
@@ -68,19 +73,98 @@
             "*.yaml",
             "*.txt"
           ],
-          "markdownDescription": "Files you do not have to type. `*` matches within a name and `**` across folders. Patterns without a slash match the file name anywhere."
+          "markdownDescription": "Files you do not have to type. The command **TypeCode: Choose Files to Type** edits this for you. `*` matches within a name and `**` across folders. Patterns without a slash match the file name anywhere."
         },
         "typecode.claudePath": {
           "type": "string",
           "default": "claude",
           "scope": "machine",
-          "markdownDescription": "Claude Code program used to explain code."
+          "markdownDescription": "Claude Code program used for comments and explanations."
         },
         "typecode.explainModel": {
           "type": "string",
           "default": "haiku",
           "scope": "machine",
-          "markdownDescription": "Claude model used to explain code, such as `haiku` or `sonnet`."
+          "markdownDescription": "Claude model used for comments and explanations, such as `haiku` or `sonnet`."
+        },
+        "typecode.fillIn": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "imports": {
+              "type": "boolean",
+              "default": true,
+              "description": "Imports and includes"
+            },
+            "comments": {
+              "type": "boolean",
+              "default": true,
+              "description": "Comments already in the code"
+            },
+            "semicolons": {
+              "type": "boolean",
+              "default": false,
+              "description": "Semicolons"
+            },
+            "commas": {
+              "type": "boolean",
+              "default": false,
+              "description": "Commas"
+            },
+            "brackets": {
+              "type": "boolean",
+              "default": false,
+              "description": "Brackets: ( ) [ ] { }"
+            },
+            "quotes": {
+              "type": "boolean",
+              "default": false,
+              "description": "Quotation marks"
+            }
+          },
+          "default": {
+            "imports": true,
+            "comments": true,
+            "semicolons": false,
+            "commas": false,
+            "brackets": false,
+            "quotes": false
+          },
+          "markdownDescription": "What is filled in for you instead of typed. Applies from the next change."
+        },
+        "typecode.maxLines": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "markdownDescription": "Most lines you type in one change. The lines after that are filled in. `0` means no limit. Applies from the next change."
+        },
+        "typecode.onMistake": {
+          "type": "string",
+          "enum": [
+            "continue",
+            "wait"
+          ],
+          "enumDescriptions": [
+            "Mark the character red and move on.",
+            "Stay on the character until you press the right key."
+          ],
+          "default": "continue",
+          "markdownDescription": "What happens when you press a wrong key."
+        },
+        "typecode.comments": {
+          "type": "string",
+          "enum": [
+            "none",
+            "default",
+            "verbose"
+          ],
+          "enumDescriptions": [
+            "No comments.",
+            "Explain complicated logic.",
+            "Explain nearly every line. Best for a language you do not know yet."
+          ],
+          "default": "default",
+          "markdownDescription": "Comments shown above the code while you type. They are written by Claude, count towards your usage, and are never saved to your files."
         }
       }
     }
