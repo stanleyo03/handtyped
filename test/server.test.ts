@@ -166,3 +166,21 @@ test('a folder added later is found by the hook', async (t) => {
   await server.setFolders([s.project]);
   assert.equal((await hook(s, input(file)).done).output?.permissionDecision, 'allow');
 });
+
+const shell = (s: ReturnType<typeof setup>, command: string) =>
+  JSON.stringify({ session_id: 's', cwd: s.project, tool_name: 'Bash', tool_input: { command } });
+
+test('hook asks about shell commands only when they write into the project', async (t) => {
+  const s = setup(t);
+  assert.deepEqual(await hook(s, shell(s, 'npm test')).done, { code: 0, output: null });
+  assert.match((await hook(s, shell(s, 'echo x > a.ts')).done).output?.permissionDecisionReason ?? '', OFFLINE);
+  await serve(t, s, async () => ({ type: 'deny', reason: 'use Write' }));
+  assert.equal((await hook(s, shell(s, 'echo x > a.ts')).done).output?.permissionDecisionReason, 'use Write');
+});
+
+test('hook tells Claude how to change code when a session starts', async (t) => {
+  const s = setup(t);
+  const { output } = await hook(s, JSON.stringify({ session_id: 's', cwd: s.project, hook_event_name: 'SessionStart' })).done;
+  assert.equal(output?.hookEventName, 'SessionStart');
+  assert.match(output?.additionalContext ?? '', /Write or Edit/);
+});

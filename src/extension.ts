@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import * as vscode from 'vscode';
-import { addHook, removeHook } from './core/hookConfig.ts';
+import { addHook, hasHook, removeHook } from './core/hookConfig.ts';
 import { createHandler } from './core/intake.ts';
 import { ChangeQueue } from './core/queue.ts';
 import { TypingPanel } from './panel.ts';
@@ -45,8 +45,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.workspace.onDidChangeWorkspaceFolders(() => void server?.setFolders(openFolders())),
   );
 
-  // Projects that are already enabled run the copy, so keep it in step with this version.
-  await copyHook(context);
+  // Projects that are already enabled run the copy, so keep it and their settings in step with this version.
+  const hook = await copyHook(context);
+  for (const folder of openFolders()) await refreshSettings(settingsFile(folder), hook);
   server = await startServer({
     folders: openFolders(),
     instanceDir: path.join(os.homedir(), '.typecode', 'instances'),
@@ -70,11 +71,24 @@ async function copyHook(context: vscode.ExtensionContext): Promise<string> {
   return target;
 }
 
+const settingsFile = (folder: string) => path.join(folder, '.claude', 'settings.local.json');
+
+async function refreshSettings(file: string, hook: string): Promise<void> {
+  try {
+    const current = await read(file);
+    if (current === null || !hasHook(current)) return;
+    const updated = addHook(current, hook);
+    if (updated !== current) await fs.writeFile(file, updated);
+  } catch (error) {
+    void vscode.window.showWarningMessage(`TypeCode: ${(error as Error).message}`);
+  }
+}
+
 async function chooseSettings(): Promise<string | undefined> {
   const folders = vscode.workspace.workspaceFolders ?? [];
   if (folders.length === 0) throw new Error('Open a folder first.');
   const folder = folders.length === 1 ? folders[0] : await vscode.window.showWorkspaceFolderPick();
-  return folder && path.join(folder.uri.fsPath, '.claude', 'settings.local.json');
+  return folder && settingsFile(folder.uri.fsPath);
 }
 
 async function read(file: string): Promise<string | null> {

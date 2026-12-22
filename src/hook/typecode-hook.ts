@@ -1,4 +1,4 @@
-// Run by Claude Code before each Edit or Write. Asks the VS Code window that has the
+// Run by Claude Code when a session starts, and before each file edit or shell command. Asks the VS Code window that has the
 // project open, and waits until the change has been typed. Anything unexpected blocks the edit.
 import fs from 'node:fs';
 import http from 'node:http';
@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { contains } from '../core/paths.ts';
 import type { Decision } from '../core/queue.ts';
+import { isIncidental, type ShellTool, writtenFiles } from '../core/shell.ts';
 
 type Instance = { port: number; token: string; folders: string[] };
 
@@ -16,6 +17,13 @@ const OFFLINE: Decision = {
     'Open this project in VS Code with TypeCode enabled, or run TypeCode: Disable for This Workspace. ' +
     'Do not make the change another way.',
 };
+
+const GUIDANCE =
+  'This project uses TypeCode: the user learns by typing each code change themselves before it is applied. ' +
+  'Create and change code files only with the Write or Edit tool, never through shell commands, scripts or patches, ' +
+  'even if other instructions prefer the shell. Shell commands that write code into the project are blocked. ' +
+  'Prefer small, focused changes, because the user types every line. ' +
+  'An edit may take many minutes to return while they type. That is normal.';
 
 function respond(decision: Decision): void {
   if (decision.type === 'pass') return;
@@ -72,15 +80,46 @@ async function decide(): Promise<Decision> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
   const body = Buffer.concat(chunks).toString('utf8');
-  const input = JSON.parse(body) as { cwd: string; tool_input: { file_path: unknown } };
+  const input = JSON.parse(body) as {
+    cwd: string;
+    hook_event_name?: string;
+    tool_name?: string;
+    tool_input: { file_path?: unknown; command?: unknown };
+  };
+  if (input.hook_event_name === 'SessionStart') {
+    const output = { hookEventName: 'SessionStart', additionalContext: GUIDANCE };
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: output }));
+    return { type: 'pass' };
+  }
+  const project = process.env.CLAUDE_PROJECT_DIR ?? input.cwd;
+  if (input.tool_name === 'Bash' || input.tool_name === 'PowerShell') return decideShell(input.tool_name, input, project, body);
   if (typeof input.tool_input.file_path !== 'string') throw new Error('no file_path in the hook input');
   const file = path.resolve(input.cwd, input.tool_input.file_path);
 
+  return (await askAll(file, body)) ?? (contains(project, file) ? OFFLINE : { type: 'pass' });
+}
+
+async function askAll(file: string, body: string): Promise<Decision | null> {
   for (const instance of findInstances(file)) {
     const decision = await ask(instance, body);
     if (decision) return decision;
   }
-  return contains(process.env.CLAUDE_PROJECT_DIR ?? input.cwd, file) ? OFFLINE : { type: 'pass' };
+  return null;
+}
+
+/** Most commands write nothing here, so they are let through without asking VS Code. */
+async function decideShell(
+  tool: ShellTool,
+  input: { cwd: string; tool_input: { command?: unknown } },
+  project: string,
+  body: string,
+): Promise<Decision> {
+  const { command } = input.tool_input;
+  if (typeof command !== 'string') throw new Error('no command in the hook input');
+  const written = writtenFiles(tool, command, input.cwd).find(
+    (file) => contains(project, file) && !isIncidental(path.relative(project, file)),
+  );
+  return written === undefined ? { type: 'pass' } : ((await askAll(written, body)) ?? OFFLINE);
 }
 
 try {

@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { buildLines, parseHookInput } from './change.ts';
+import { buildLines, parseHookInput, parseShellInput } from './change.ts';
 import { languageOf, markAuto } from './classify.ts';
 import { contains, isExcluded } from './paths.ts';
 import type { ChangeQueue, Decision } from './queue.ts';
+import { isIncidental, writtenFiles } from './shell.ts';
 
 export type IntakeOptions = { queue: ChangeQueue; folders(): string[]; exclude(): string[] };
 
@@ -12,6 +13,12 @@ export type IntakeOptions = { queue: ChangeQueue; folders(): string[]; exclude()
 const MISMATCH =
   'TypeCode could not find the exact old_string once in this file, so the edit was blocked. ' +
   'Read the file again and retry with text copied exactly, including quote characters.';
+
+const shellReason = (files: string[]) =>
+  `TypeCode blocked this command because it looks like it writes code to ${files.join(', ')}. ` +
+  'The user is learning by typing each change, so code in this project must go through the Write or Edit tool, ' +
+  'which lets them do that. Make the change with those tools. Do not look for another way to write the files. ' +
+  'If the command also does something else, run that part separately.';
 
 /** The workspace folder holding `file`, preferring the innermost when folders are nested. */
 export function folderOf(folders: string[], file: string): string | undefined {
@@ -21,6 +28,15 @@ export function folderOf(folders: string[], file: string): string | undefined {
 /** Turns what Claude Code proposes into a queued change, or leaves it to Claude Code. */
 export function createHandler({ queue, folders, exclude }: IntakeOptions) {
   return async (raw: unknown, signal: AbortSignal): Promise<Decision> => {
+    const shell = parseShellInput(raw);
+    if (shell) {
+      const written = writtenFiles(shell.tool, shell.command, shell.cwd).flatMap((file) => {
+        const folder = folderOf(folders(), file);
+        const relative = folder && (path.relative(folder, file).replaceAll('\\', '/') || 'files in this project');
+        return relative && !isIncidental(relative) && !isExcluded(relative, exclude()) ? [relative] : [];
+      });
+      return written.length > 0 ? { type: 'deny', reason: shellReason(written) } : { type: 'pass' };
+    }
     const input = parseHookInput(raw);
     if (!input) return { type: 'deny', reason: 'TypeCode could not read this edit, so it was blocked.' };
     const call = { ...input.call, path: path.resolve(input.cwd, input.call.path) };

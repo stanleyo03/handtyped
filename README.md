@@ -12,7 +12,7 @@ You need VS Code 1.100 or later, Claude Code 2.1.295 or later, and [Node.js](htt
 2. Run **TypeCode: Enable for This Workspace** from the Command Palette.
 3. Ask Claude Code for a change, in any terminal.
 
-Enabling adds a hook to `.claude/settings.local.json`. That file holds a path from your computer, so keep it out of version control. **TypeCode: Disable for This Workspace** removes the hook again. Disable it in each project before uninstalling the extension, or edits there will stay blocked.
+Enabling adds hooks to `.claude/settings.local.json`. That file holds a path from your computer, so keep it out of version control. **TypeCode: Disable for This Workspace** removes them again. Disable it in each project before uninstalling the extension, or edits there will stay blocked.
 
 ## Typing a change
 
@@ -35,7 +35,8 @@ Enabling adds a hook to `.claude/settings.local.json`. That file holds a path fr
 
 ## Limits
 
-- Claude can also change files by running shell commands, and edits notebooks with a separate tool. TypeCode does not catch either.
+- Claude is told to change code only with its edit tools, and shell commands that write code into the project are blocked. TypeCode recognises them by reading the command, so an unusual one, such as a script that changes files it does not name, can still get through.
+- Notebook edits are not caught.
 - If VS Code is closed, edits in an enabled project are blocked, including files you excluded.
 - Only Claude Code is supported.
 - Code in the typing tab has no syntax colours yet.

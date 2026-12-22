@@ -12,6 +12,16 @@ const MAX_CELLS = 25_000_000;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
+export type ShellInput = { tool: 'Bash' | 'PowerShell'; command: string; cwd: string };
+
+/** Null when this is not a well-formed shell command. */
+export function parseShellInput(raw: unknown): ShellInput | null {
+  if (!isObject(raw) || !isObject(raw.tool_input) || typeof raw.cwd !== 'string') return null;
+  const { tool_name: tool, cwd } = raw;
+  const { command } = raw.tool_input;
+  return (tool === 'Bash' || tool === 'PowerShell') && typeof command === 'string' ? { tool, command, cwd } : null;
+}
+
 /** Validates what Claude Code sent. Null means malformed, or a tool TypeCode does not handle. */
 export function parseHookInput(raw: unknown): HookInput | null {
   if (!isObject(raw) || !isObject(raw.tool_input)) return null;

@@ -115,3 +115,20 @@ test('a relative path is resolved against where Claude is working', async (t) =>
   await tick();
   assert.equal(queue.current()?.path, 'src/a.ts');
 });
+
+test('shell commands that write code are blocked and Claude is told what to use instead', async (t) => {
+  const { queue, send } = setup(t, ['*.md']);
+  const decision = await send('Bash', { command: "cat > index.html <<'EOF'\nhi\nEOF" });
+  assert.equal(decision.type, 'deny');
+  assert.match(decision.type === 'deny' ? decision.reason : '', /index\.html.*Write or Edit tool/s);
+  assert.equal(queue.size(), 0);
+});
+
+test('other shell commands are left alone', async (t) => {
+  const { send } = setup(t, ['*.md']);
+  for (const command of [
+    'npm test', 'echo hi > notes.md', 'npm test > test.log', 'echo x > .git/info/exclude',
+    `echo x > "${os.tmpdir().replaceAll('\\', '/')}/x.ts"`,
+  ]) assert.deepEqual(await send('Bash', { command }), { type: 'pass' }, command);
+  assert.equal((await send('Bash', { command: 3 })).type, 'deny');
+});
