@@ -17,6 +17,7 @@ function setup(t: TestContext, exclude: string[] = [], preferences: Partial<Pref
   return { root, queue, send, handle, file: path.join(root, 'src', 'a.ts') };
 }
 const tick = () => new Promise((r) => setTimeout(r, 30));
+/** Waits for a change to arrive, however busy the computer is. */
 const queued = async (queue: ChangeQueue) => {
   for (const end = Date.now() + 5000; queue.size() === 0 && Date.now() < end; ) await tick();
 };
@@ -24,7 +25,7 @@ const queued = async (queue: ChangeQueue) => {
 test('a code change is queued with a readable path and boilerplate marked', async (t) => {
   const { queue, send, file } = setup(t);
   const decision = send('Write', { file_path: file, content: "import a from 'a';\ngo();\n" });
-  await tick();
+  await queued(queue);
   const change = queue.current()!;
   assert.equal(change.path, 'src/a.ts');
   assert.equal(change.languageId, 'typescript');
@@ -36,7 +37,7 @@ test('a code change is queued with a readable path and boilerplate marked', asyn
 test('a rejection tells Claude who rejected it and why', async (t) => {
   const { queue, send, file } = setup(t);
   const decision = send('Write', { file_path: file, content: 'x' });
-  await tick();
+  await queued(queue);
   queue.reject(queue.current()!.id, 'use a map');
   assert.deepEqual(await decision, {
     type: 'deny', reason: 'The user rejected this change in Handtyped. Their reason: use a map',
@@ -95,7 +96,7 @@ test('UTF-16 files and byte order marks are read correctly', async (t) => {
     const file_path = path.join(root, name);
     fs.writeFileSync(file_path, bytes);
     void send('Edit', { file_path, old_string: 'a();', new_string: 'b();' });
-    await tick();
+    await queued(queue);
     const change = queue.current()!;
     assert.deepEqual(change.lines.map((l) => l.text), ['a();', 'b();'], name);
     queue.complete(change.id);
@@ -108,7 +109,7 @@ test('code below a long docstring still has to be typed', async (t) => {
   const doc = ['def f(x):', '    """Sum.', '', '    Args:', '        x: a', '    Returns:', '        a sum', '    """'];
   fs.writeFileSync(file_path, [...doc, '    return x', ''].join('\n'));
   void send('Edit', { file_path, old_string: '    return x', new_string: '    y = x + 1\n    return y' });
-  await tick();
+  await queued(queue);
   const added = queue.current()!.lines.filter((l) => l.kind === 'added');
   assert.deepEqual(added.map((l) => l.auto), [false, false]);
 });
@@ -116,7 +117,7 @@ test('code below a long docstring still has to be typed', async (t) => {
 test('a relative path is resolved against where Claude is working', async (t) => {
   const { queue, send } = setup(t);
   void send('Write', { file_path: 'src/a.ts', content: 'go();' });
-  await tick();
+  await queued(queue);
   assert.equal(queue.current()?.path, 'src/a.ts');
 });
 
@@ -142,7 +143,7 @@ test('preferences decide what is typed', async (t) => {
     maxLines: 1, fillIn: { ...DEFAULTS.fillIn, imports: false, semicolons: true },
   });
   void send('Write', { file_path: file, content: "import 'a';\ngo();\nstop();\n" });
-  await tick();
+  await queued(queue);
   const change = queue.current()!;
   assert.deepEqual(change.lines.map((l) => !!l.auto), [false, true, true]);
   assert.equal(change.filled, ';');
@@ -152,7 +153,7 @@ test('preferences decide what is typed', async (t) => {
 test('no limit is reported when every line is typed', async (t) => {
   const { queue, send, file } = setup(t, [], { maxLines: 5 });
   void send('Write', { file_path: file, content: 'go();' });
-  await tick();
+  await queued(queue);
   assert.equal(queue.current()!.limit, undefined);
 });
 
@@ -178,7 +179,7 @@ test('the whole file is kept for colouring, before and after the change', async 
   const file = path.join(root, 'b.ts');
   fs.writeFileSync(file, 'one();\r\ntwo();\r\n');
   void send('Edit', { file_path: file, old_string: 'two', new_string: 'three' });
-  await tick();
+  await queued(queue);
   assert.deepEqual(queue.current()!.source, { before: 'one();\ntwo();', after: 'one();\nthree();' });
 });
 
@@ -194,7 +195,7 @@ test('a change carries what its own session asked for, even while snoozed', asyn
   snoozed = false;
   for (const [session, prompt] of [['b', 'fix the header'], [4, 'x'], ['a', { text: 'x' }]]) assert.deepEqual(await ask(session, prompt), { type: 'pass' });
   void handle({ session_id: 'a', cwd: root, tool_name: 'Write', tool_input: { file_path: 'a.ts', content: 'go();' } }, signal);
-  await tick();
+  await queued(queue);
   const change = queue.current()!;
   assert.deepEqual(change.requests, ['add discounts']);
   assert.equal(change.folder, root);
