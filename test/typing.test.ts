@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DiffLine, TypingState } from '../src/core/types.ts';
-import { backspace, completeWord, correctKeys, limitLines, press, start, stats, targets } from '../src/core/typing.ts';
+import { backspace, correctKeys, limitLines, press, start, stats, targets, tabFill } from '../src/core/typing.ts';
 
 const added = (text: string, auto = false): DiffLine => ({ kind: 'added', text, auto });
 const chars = (lines: DiffLine[]) => targets(lines).map((t) => t.char).join('');
@@ -154,7 +154,8 @@ test('a line ends where its filled-in comment starts', () => {
   assert.deepEqual(t.at(-1), { line: 0, col: 6, char: '\n' });
 });
 
-const tab = (lines: DiffLine[], keys: string) => completeWord(targets(lines), type(lines, keys), 5000).typed.join('');
+const tab = (lines: DiffLine[], keys: string) => tabFill(targets(lines), type(lines, keys), 5000, 'word').typed.join('');
+const tabLine = (lines: DiffLine[], keys: string) => tabFill(targets(lines), type(lines, keys), 5000, 'line').typed.join('');
 
 test('Tab finishes the word being typed, and nothing after it', () => {
   assert.equal(tab([added('  const total_2 = sum(a);')], 'c'), 'const');
@@ -162,16 +163,41 @@ test('Tab finishes the word being typed, and nothing after it', () => {
   assert.equal(tab([added('ab'), added('cd')], 'a'), 'ab');
 });
 
-test('Tab does nothing before a word is started, after it ends, or after a mistake in it', () => {
+test('Tab fills in the next word or symbols when none is started', () => {
+  const lines = [added('  a = foo(bar)'), added('go')];
+  let keys = '';
+  for (const next of ['a', 'a =', 'a = foo', 'a = foo(', 'a = foo(bar', 'a = foo(bar)']) {
+    assert.equal(tab(lines, keys), next);
+    keys = next;
+  }
+  assert.equal(tab([added('x => y')], 'x ='), 'x =>');
+  assert.equal(tab(lines, 'a = foo(bar)\n'), 'a = foo(bar)\ngo');
+});
+
+test('Tab can fill in the rest of the line, but never the next one', () => {
+  const lines = [added('  a = foo(bar)'), added('go')];
+  for (const keys of ['', 'a', 'a = fo']) assert.equal(tabLine(lines, keys), 'a = foo(bar)');
+  assert.equal(tabLine(lines, 'a = foo(bar)'), 'a = foo(bar)');
+  assert.equal(tabLine(lines, 'x'), 'x = foo(bar)');
+});
+
+test('a line filled in by Tab alone counts as nothing typed', () => {
+  const t = targets([added('abc def')]);
+  const s = tabFill(t, start(), 1000, 'line');
+  assert.equal(correctKeys(t, s), 0);
+  assert.deepEqual([stats(t, s).wpm, stats(t, s).accuracy, stats(t, s).textAccuracy], [0, 1, 1]);
+});
+
+test('Tab does nothing at the end of a line, or after a mistake in the word', () => {
   const lines = [added('foo(bar)')];
-  for (const keys of ['', 'foo', 'foo(', 'fx', 'foo(bar)', 'foo(bar)\n']) assert.equal(tab(lines, keys), keys);
+  for (const keys of ['fx', 'foo(bar)', 'foo(bar)\n']) assert.equal(tab(lines, keys), keys);
   assert.equal(tab(lines, 'fxo(b'), 'fxo(bar');
 });
 
 test('characters filled in by Tab do not raise speed or accuracy', () => {
   const lines = [added('abcdefghij')];
   const t = targets(lines);
-  const s = completeWord(t, press(t, start(), 'a', 0), 1000);
+  const s = tabFill(t, press(t, start(), 'a', 0), 1000, 'word');
   assert.equal(correctKeys(t, s), 1);
   assert.equal(stats(t, s).wpm, 12);
   assert.equal(stats(t, s).accuracy, 1);
@@ -179,14 +205,14 @@ test('characters filled in by Tab do not raise speed or accuracy', () => {
   assert.equal(wrong, s);
   const two = [added('abcd efghij')];
   const mixed = type(two, 'abcx e');
-  const done = completeWord(targets(two), mixed, 5000);
+  const done = tabFill(targets(two), mixed, 5000, 'word');
   assert.equal(stats(targets(two), done).accuracy, 5 / 6);
   assert.equal(stats(targets(two), done).textAccuracy, 10 / 11);
 });
 
 test('Backspace after Tab makes the characters count again when they are typed', () => {
   const t = targets([added('abc')]);
-  let s = completeWord(t, press(t, start(), 'a', 0), 100);
+  let s = tabFill(t, press(t, start(), 'a', 0), 100, 'word');
   s = press(t, backspace(s), 'c', 200);
   assert.deepEqual(s.typed, ['a', 'b', 'c']);
   assert.equal(correctKeys(t, s), 2);

@@ -59,19 +59,27 @@ export function press(t: Target[], s: TypingState, key: string, now: number, wai
   };
 }
 
-/** Fills in the rest of the word being typed. Like autocomplete, it needs the start of the word, without mistakes. */
-export function completeWord(t: Target[], s: TypingState, now: number): TypingState {
+/**
+ * Fills in the rest of the word being typed, or the next word or symbols if none is started, or the rest of the line.
+ * It stops at the end of a line, and does not finish a word that has a mistake in it.
+ */
+export function tabFill(t: Target[], s: TypingState, now: number, unit: 'word' | 'line'): TypingState {
   const from = s.typed.length;
-  const joined = (i: number) => {
-    const [a, b] = [t[i - 1], t[i]];
-    return !!a && !!b && a.line === b.line && a.col + 1 === b.col && /\w/.test(a.char) && /\w/.test(b.char);
-  };
-  if (!joined(from)) return s;
-  let first = from - 1;
-  while (joined(first)) first--;
-  for (let i = first; i < from; i++) if (s.typed[i] !== t[i]!.char) return s;
-  let end = from + 1;
-  while (joined(end)) end++;
+  let end = from;
+  if (unit === 'line') while (t[end] && t[end]!.char !== '\n') end++;
+  else {
+    const kind = (char: string) => (/\w/.test(char) ? 'word' : /\s/.test(char) ? 'space' : 'symbol');
+    const joined = (i: number) => {
+      const [a, b] = [t[i - 1], t[i]];
+      return !!a && !!b && a.line === b.line && a.col + 1 === b.col && kind(a.char) === kind(b.char);
+    };
+    if (t[from] && kind(t[from].char) === 'word') {
+      for (let i = from; joined(i); i--) if (s.typed[i - 1] !== t[i - 1]!.char) return s;
+    }
+    while (t[end]?.char === ' ') end++;
+    if (t[end] && t[end]!.char !== '\n') do end++; while (joined(end));
+  }
+  if (end === from) return s;
   const added = t.slice(from, end);
   return {
     ...s,

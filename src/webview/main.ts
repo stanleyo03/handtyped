@@ -3,7 +3,7 @@ import { activeComment, type LineComment } from '../core/comments.ts';
 import type { ShadedLine } from '../core/highlight.ts';
 import { skipPattern } from '../core/kinds.ts';
 import type { CommentLevel } from '../core/preferences.ts';
-import { backspace, completeWord, press, start, stats, targets } from '../core/typing.ts';
+import { backspace, tabFill, press, start, stats, targets } from '../core/typing.ts';
 import type { Change, Stats, Target, TypingState } from '../core/types.ts';
 import type { FromWebview, PanelPreferences, ToWebview } from '../messages.ts';
 import { hideBriefing, showBriefing } from './briefing.ts';
@@ -24,7 +24,7 @@ let goal: Target[] = [];
 /** Index into `goal` of each line's first character, keyed by line. */
 let firstTarget = new Map<number, number>();
 let rows: HTMLElement[] = [];
-let preferences: PanelPreferences = { minAccuracy: 90, comments: 'none', onMistake: 'continue', tabCompletion: true, briefing: true };
+let preferences: PanelPreferences = { minAccuracy: 90, comments: 'none', onMistake: 'continue', tabCompletion: 'word', briefing: true };
 /** The level whose comments are on screen, if any have arrived. */
 let commented: CommentLevel | undefined;
 /** Syntax colours by line, once they have arrived. */
@@ -325,13 +325,15 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Tab finishes a word. Otherwise it would move to the buttons, where the next keys typed would press them. Esc first lets it through.
+// Tab fills in code. Otherwise it would move to the buttons, where the next keys typed would press them. Esc first lets it through.
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Tab' && !e.shiftKey && !leaving) {
     e.preventDefault();
-    const next = change && preferences.tabCompletion ? completeWord(goal, state, Date.now()) : state;
+    const { tabCompletion } = preferences;
+    const next = change && tabCompletion !== 'off' ? tabFill(goal, state, Date.now(), tabCompletion) : state;
     if (next !== state) update(next);
-    else if (preferences.tabCompletion) notify('Type the start of a word without mistakes, then press Tab to finish it. To reach the buttons, press Esc and then Tab.');
+    else if (goal[state.typed.length]?.char === '\n') notify('Press Enter for the next line. To reach the buttons, press Esc and then Tab.');
+    else if (tabCompletion !== 'off' && state.typed.length < goal.length) notify('Fix the mistake in this word, then press Tab to finish it. To reach the buttons, press Esc and then Tab.');
     else notify('Indentation is filled in for you. To reach the buttons, press Esc and then Tab.');
   }
   if (e.key !== 'Shift') leaving = e.key === 'Escape';

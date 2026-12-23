@@ -195,9 +195,19 @@
           "markdownDescription": "What happens when you press a wrong key."
         },
         "handtyped.tabCompletion": {
-          "type": "boolean",
-          "default": true,
-          "markdownDescription": "Tab finishes the word you have started typing. What it fills in does not count towards your speed or accuracy."
+          "type": "string",
+          "enum": [
+            "word",
+            "line",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Finish the word you are typing, or fill in the next one.",
+            "Fill in the rest of the line.",
+            "Tab fills in nothing."
+          ],
+          "default": "word",
+          "markdownDescription": "How much Tab fills in. What it fills in does not count towards your speed or accuracy."
         },
         "handtyped.comments": {
           "type": "string",

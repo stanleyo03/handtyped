@@ -15,8 +15,8 @@ export type Preferences = {
   theme: string;
   syntaxHighlighting: boolean;
   quickCheck: boolean;
-  /** Tab finishes the word being typed. */
-  tabCompletion: boolean;
+  /** How much Tab fills in. */
+  tabCompletion: 'word' | 'line' | 'off';
   /** Explain what each change is for, above the code. */
   briefing: boolean;
 };
@@ -32,7 +32,7 @@ export const DEFAULTS: Preferences = {
   theme: 'vscode',
   syntaxHighlighting: true,
   quickCheck: true,
-  tabCompletion: true,
+  tabCompletion: 'word',
   briefing: true,
 };
 
@@ -65,7 +65,8 @@ export function readPreferences(get: (key: string) => unknown): Preferences {
     theme: pick('theme', (v) => v === 'vscode' || THEMES.some((t) => t.id === v)),
     syntaxHighlighting: pick('syntaxHighlighting', (v) => typeof v === 'boolean'),
     quickCheck: pick('quickCheck', (v) => typeof v === 'boolean'),
-    tabCompletion: pick('tabCompletion', (v) => typeof v === 'boolean'),
+    // It used to be only on or off.
+    tabCompletion: get('tabCompletion') === false ? 'off' : pick('tabCompletion', (v) => ['word', 'line', 'off'].includes(v as string)),
     briefing: pick('briefing', (v) => typeof v === 'boolean'),
   };
 }

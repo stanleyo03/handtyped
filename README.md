@@ -20,7 +20,7 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 - A **briefing** above the code says why the change is made, what the file is for and what uses it, so you can work in code you did not write. It opens in full the first time you meet a file. **Used by** comes from searching your code, so it can miss unusual imports. Claude writes the rest, which counts towards your usage.
 - **Project overview** (or **Handtyped: Show Project Overview**) opens a two-minute guide to the project: its main parts, how they work together and where to start reading. Claude writes it once, for projects with at least five code files. It is kept in VS Code's storage, not in your project.
 - Mistakes turn red and the cursor moves on. Backspace to fix them.
-- **Tab** finishes the word you have started typing, like autocomplete. What it fills in does not count towards your speed or accuracy.
+- **Tab** finishes the word you are typing, or fills in the next one if you haven't started it. Set `handtyped.tabCompletion` to `line` to fill in the rest of the line instead. What it fills in does not count towards your speed or accuracy.
 - Pasting is off. To reach the buttons from the keyboard, press Esc and then Tab.
 - Your speed counts only while you type. Pauses longer than five seconds are left out.
 - **Explain this** explains the code you select, or the current line. It shows what VS Code knows about a name, then asks Claude. This uses your Claude Code login and counts towards your usage.
@@ -47,7 +47,7 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 | `handtyped.syntaxHighlighting` | `true` | Colour code by its syntax |
 | `handtyped.briefing` | `true` | Explain what each change and its file are for, and write a project overview once |
 | `handtyped.quickCheck` | `true` | Ask one question after a change |
-| `handtyped.tabCompletion` | `true` | Tab finishes the word you are typing |
+| `handtyped.tabCompletion` | `word` | How much Tab fills in: a `word`, the rest of the `line`, or nothing (`off`) |
 | `handtyped.exclude` | `*.md`, `*.json`, `*.lock`, `*.yml`, `*.yaml`, `*.txt` | Files you do not have to type |
 | `handtyped.claudePath` | `claude` | Claude Code program used for comments, questions and explanations |
 | `handtyped.explainModel` | `haiku` | Model used for comments, questions and explanations |
