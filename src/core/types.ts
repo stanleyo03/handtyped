@@ -22,6 +22,9 @@ export type Change = {
   limit?: { typed: number; total: number };
   /** The whole file before and after, for colouring it. Not sent to the tab. */
   source?: { before: string; after: string };
+  /** The project folder, and what the user last asked Claude Code for. Not sent to the tab either. */
+  folder?: string;
+  requests?: string[];
 };
 
 /** One character the user has to type. `line` indexes Change.lines; '\n' ends a line. */

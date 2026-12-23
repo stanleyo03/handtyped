@@ -1,6 +1,7 @@
 type Hook = { args?: unknown; [field: string]: unknown };
 type Group = { matcher?: string; hooks?: Hook[] };
-type Settings = { hooks?: Record<string, unknown> & { PreToolUse?: Group[]; SessionStart?: Group[] } };
+const EVENTS = ['PreToolUse', 'SessionStart', 'UserPromptSubmit'] as const;
+type Settings = { hooks?: Record<string, unknown> & Partial<Record<(typeof EVENTS)[number], Group[]>> };
 
 const FOUR_HOURS = 14_400;
 
@@ -16,7 +17,7 @@ function parse(json: string | null): Settings {
   }
   if (!isRecord(value)) throw invalid('should hold a JSON object');
   if (value.hooks !== undefined && !isRecord(value.hooks)) throw invalid('has an invalid "hooks" section');
-  for (const event of ['PreToolUse', 'SessionStart']) {
+  for (const event of EVENTS) {
     const groups = value.hooks?.[event];
     if (groups !== undefined && !Array.isArray(groups)) throw invalid(`has an invalid "${event}" section`);
   }
@@ -39,7 +40,7 @@ const format = (s: Settings) => JSON.stringify(s, null, 2) + '\n';
 
 export function hasHook(json: string): boolean {
   const { hooks } = parse(json);
-  return [...(hooks?.PreToolUse ?? []), ...(hooks?.SessionStart ?? [])].some((g) => Array.isArray(g?.hooks) && g.hooks.some(isOurs));
+  return EVENTS.flatMap((event) => hooks?.[event] ?? []).some((g) => Array.isArray(g?.hooks) && g.hooks.some(isOurs));
 }
 
 export function addHook(json: string | null, scriptPath: string): string {
@@ -56,6 +57,8 @@ export function addHook(json: string | null, scriptPath: string): string {
         { matcher: 'Bash|PowerShell', hooks: [{ ...run, timeout: 30, onFailure: 'block' }] },
       ],
       SessionStart: [...withoutOurs(settings.hooks?.SessionStart ?? []), { hooks: [{ ...run, timeout: 30 }] }],
+      // Without onFailure, because a prompt must go ahead whatever happens here.
+      UserPromptSubmit: [...withoutOurs(settings.hooks?.UserPromptSubmit ?? []), { hooks: [{ ...run, timeout: 5 }] }],
     },
   });
 }
@@ -63,10 +66,11 @@ export function addHook(json: string | null, scriptPath: string): string {
 export function removeHook(json: string): string {
   const { hooks, ...rest } = parse(json);
   if (!hooks) return format(rest);
-  const { PreToolUse = [], SessionStart = [], ...left } = hooks as Record<string, unknown> & Record<'PreToolUse' | 'SessionStart', Group[]>;
-  for (const [event, groups] of Object.entries({ PreToolUse, SessionStart })) {
-    const kept = withoutOurs(groups);
+  const left: Record<string, unknown> = { ...hooks };
+  for (const event of EVENTS) {
+    const kept = withoutOurs(hooks[event] ?? []);
     if (kept.length > 0) left[event] = kept;
+    else delete left[event];
   }
   return format(Object.keys(left).length > 0 ? { ...rest, hooks: left } : rest);
 }

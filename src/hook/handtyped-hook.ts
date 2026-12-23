@@ -1,4 +1,4 @@
-// Run by Claude Code when a session starts, and before each file edit or shell command. Asks the VS Code window that has the
+// Run by Claude Code when a session starts, when the user sends a prompt, and before each file edit or shell command. Asks the VS Code window that has the
 // project open, and waits until the change has been typed. Anything unexpected blocks the edit, unless the extension has been
 // uninstalled.
 import fs from 'node:fs';
@@ -39,14 +39,16 @@ function respond(decision: Decision): void {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: output }));
 }
 
-/** Running windows that have the file's folder open, most specific folder first. */
-function findInstances(file: string): Instance[] {
+const PROMPT_TIMEOUT_MS = 2000;
+
+/** Running windows with a folder that matches, most specific folder first. */
+function findInstances(matches: (folder: string) => boolean): Instance[] {
   const dir = path.join(os.homedir(), '.handtyped', 'instances');
   const found: { instance: Instance; depth: number }[] = [];
   for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     try {
       const instance = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as Instance;
-      const depths = instance.folders.filter((f) => contains(f, file)).map((f) => f.length);
+      const depths = instance.folders.filter(matches).map((f) => f.length);
       if (depths.length > 0) found.push({ instance, depth: Math.max(...depths) });
     } catch {
       // Left behind by a window that crashed, or being written right now.
@@ -56,7 +58,7 @@ function findInstances(file: string): Instance[] {
 }
 
 /** Null when the window is not there any more. Uses http because fetch gives up after five minutes. */
-function ask({ port, token }: Instance, body: string): Promise<Decision | null> {
+function ask({ port, token }: Instance, body: string, timeoutMs?: number): Promise<Decision | null> {
   return new Promise((resolve) => {
     const req = http.request(
       { host: '127.0.0.1', port, method: 'POST', headers: { authorization: `Bearer ${token}` } },
@@ -76,6 +78,7 @@ function ask({ port, token }: Instance, body: string): Promise<Decision | null> 
       },
     );
     req.on('error', () => resolve(null));
+    if (timeoutMs) setTimeout(() => req.destroy(), timeoutMs).unref();
     req.end(body);
   });
 }
@@ -95,6 +98,14 @@ async function decide(): Promise<Decision> {
     if (uninstalled(project)) return { type: 'pass' };
     const output = { hookEventName: 'SessionStart', additionalContext: GUIDANCE };
     process.stdout.write(JSON.stringify({ hookSpecificOutput: output }));
+    return { type: 'pass' };
+  }
+  if (input.hook_event_name === 'UserPromptSubmit') {
+    // Only so that Handtyped can say why a change is made. The prompt goes ahead whatever comes of it.
+    if (!uninstalled(project)) {
+      const windows = findInstances((folder) => contains(folder, project) || contains(project, folder));
+      await Promise.all(windows.map((window) => ask(window, body, PROMPT_TIMEOUT_MS)));
+    }
     return { type: 'pass' };
   }
   if (input.tool_name === 'Bash' || input.tool_name === 'PowerShell') return decideShell(input.tool_name, input, project, body);
@@ -119,7 +130,7 @@ function uninstalled(project: string): boolean {
 }
 
 async function askAll(file: string, body: string): Promise<Decision | null> {
-  for (const instance of findInstances(file)) {
+  for (const instance of findInstances((folder) => contains(folder, file))) {
     const decision = await ask(instance, body);
     if (decision) return decision;
   }

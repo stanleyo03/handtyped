@@ -17,9 +17,11 @@ const shell = (script = SCRIPT) => ({
 });
 const session = (script = SCRIPT) => ({ hooks: [{ type: 'command', command: 'node', args: [script], timeout: 30 }] });
 
+const prompt = (script = SCRIPT) => ({ hooks: [{ type: 'command', command: 'node', args: [script], timeout: 5 }] });
+
 test('adds the hook to missing or empty settings', () => {
   for (const json of [null, '', '{}']) {
-    assert.deepEqual(JSON.parse(addHook(json, SCRIPT)), { hooks: { PreToolUse: [ours(), shell()], SessionStart: [session()] } });
+    assert.deepEqual(JSON.parse(addHook(json, SCRIPT)), { hooks: { PreToolUse: [ours(), shell()], SessionStart: [session()], UserPromptSubmit: [prompt()] } });
   }
 });
 
@@ -28,14 +30,14 @@ test('keeps other settings and hooks', () => {
   const before = { model: 'opus', hooks: { Stop: [other], PreToolUse: [other] } };
   const added = addHook(JSON.stringify(before), SCRIPT);
   assert.deepEqual(JSON.parse(added), {
-    model: 'opus', hooks: { Stop: [other], PreToolUse: [other, ours(), shell()], SessionStart: [session()] },
+    model: 'opus', hooks: { Stop: [other], PreToolUse: [other, ours(), shell()], SessionStart: [session()], UserPromptSubmit: [prompt()] },
   });
   assert.deepEqual(JSON.parse(removeHook(added)), before);
 });
 
 test('adding again replaces the old entry', () => {
   const twice = addHook(addHook(null, 'C:\\old\\handtyped-hook.mjs'), SCRIPT);
-  assert.deepEqual(JSON.parse(twice).hooks, { PreToolUse: [ours(), shell()], SessionStart: [session()] });
+  assert.deepEqual(JSON.parse(twice).hooks, { PreToolUse: [ours(), shell()], SessionStart: [session()], UserPromptSubmit: [prompt()] });
 });
 
 test('removing keeps a hook the user added to the same group', () => {

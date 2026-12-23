@@ -118,7 +118,7 @@ export class TypingPanel implements vscode.Disposable {
     const { minAccuracy, comments, onMistake, tabCompletion } = preferences();
     this.send({
       type: 'show',
-      change: { ...change, source: undefined },
+      change: { ...change, source: undefined, folder: undefined, requests: undefined },
       state: this.progress.state,
       waiting: this.queue.size() - 1,
       preferences: { minAccuracy, comments, onMistake, tabCompletion },

@@ -6,6 +6,7 @@ import { languageOf, markAuto } from './classify.ts';
 import { contains, isExcluded } from './paths.ts';
 import { filledCharacters, type Preferences } from './preferences.ts';
 import type { ChangeQueue, Decision } from './queue.ts';
+import { Requests } from './requests.ts';
 import { isIncidental, writtenFiles } from './shell.ts';
 import { limitLines, typableLines } from './typing.ts';
 
@@ -29,7 +30,13 @@ export function folderOf(folders: string[], file: string): string | undefined {
 
 /** Turns what Claude Code proposes into a queued change, or leaves it to Claude Code. */
 export function createHandler({ queue, folders, preferences, snoozed = () => false }: IntakeOptions) {
+  const requests = new Requests();
   return async (raw: unknown, signal: AbortSignal): Promise<Decision> => {
+    const { hook_event_name: event, session_id: session, prompt } = (raw ?? {}) as Record<string, unknown>;
+    if (event === 'UserPromptSubmit') {
+      if (typeof session === 'string' && typeof prompt === 'string') requests.add(session, prompt);
+      return { type: 'pass' };
+    }
     if (snoozed()) return { type: 'pass' };
     const { exclude, fillIn, maxLines } = preferences();
     const shell = parseShellInput(raw);
@@ -67,7 +74,7 @@ export function createHandler({ queue, folders, preferences, snoozed = () => fal
     if (snoozed()) return { type: 'pass' }; // Snoozed while the file was being read.
 
     const limit = maxLines > 0 && total > maxLines ? { typed: maxLines, total } : undefined;
-    const change = { id: randomUUID(), path: relative, languageId, filled, limit, source, ...built };
+    const change = { id: randomUUID(), path: relative, languageId, filled, limit, source, folder, requests: requests.recent(input.sessionId), ...built };
     const retryKey = createHash('sha256').update(JSON.stringify([call, before])).digest('hex');
     const decision = await queue.add(change, retryKey, signal);
     if (decision.type !== 'deny') return decision;

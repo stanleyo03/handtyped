@@ -259,3 +259,42 @@ test('after uninstalling, shell commands work and sessions start without instruc
   assert.deepEqual(await hook(s, shell, s.script).done, { code: 0, output: null });
   assert.deepEqual(await hook(s, start, s.script).done, { code: 0, output: null });
 });
+
+const promptInput = (cwd: string, prompt = 'add discounts') => JSON.stringify({ session_id: 's', cwd, hook_event_name: 'UserPromptSubmit', prompt });
+
+test('hook hands over what the user asked for, and prints nothing', async (t) => {
+  const s = setup(t);
+  const seen: unknown[] = [];
+  await serve(t, s, async (raw) => (seen.push(raw), { type: 'pass' }));
+  const result = await hook(s, promptInput(s.project)).done;
+  assert.deepEqual([result.code, result.output], [0, null]);
+  assert.equal((seen[0] as { prompt: string }).prompt, 'add discounts');
+});
+
+test('a window with only part of the project open is told too', async (t) => {
+  const s = setup(t);
+  const seen: unknown[] = [];
+  const server = await serve(t, s, async (raw) => (seen.push(raw), { type: 'pass' }));
+  await server.setFolders([path.join(s.project, 'web')]);
+  await hook(s, promptInput(s.project)).done;
+  assert.equal(seen.length, 1);
+});
+
+test('a prompt goes ahead when VS Code is closed, hanging or refusing', async (t) => {
+  const s = setup(t);
+  assert.deepEqual(await hook(s, promptInput(s.project)).done, { code: 0, output: null });
+  let answer: () => Promise<Decision> = async () => ({ type: 'deny', reason: 'no' });
+  await serve(t, s, () => answer());
+  assert.deepEqual(await hook(s, promptInput(s.project)).done, { code: 0, output: null });
+  answer = () => new Promise(() => {});
+  const from = Date.now();
+  assert.deepEqual(await hook(s, promptInput(s.project)).done, { code: 0, output: null });
+  assert.ok(Date.now() - from < 4000);
+});
+
+test('after uninstalling, prompts go ahead and the hook removes itself', async (t) => {
+  const s = installed(t);
+  s.markRemoved('0.1.0');
+  assert.deepEqual(await hook(s, promptInput(s.project), s.script).done, { code: 0, output: null });
+  assert.equal(hasHook(fs.readFileSync(s.settings, 'utf8')), false);
+});

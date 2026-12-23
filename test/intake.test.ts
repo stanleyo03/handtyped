@@ -178,3 +178,22 @@ test('the whole file is kept for colouring, before and after the change', async 
   await tick();
   assert.deepEqual(queue.current()!.source, { before: 'one();\ntwo();', after: 'one();\nthree();' });
 });
+
+test('a change carries what its own session asked for, even while snoozed', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'handtyped-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const queue = new ChangeQueue();
+  let snoozed = true;
+  const handle = createHandler({ queue, folders: () => [root], preferences: () => DEFAULTS, snoozed: () => snoozed });
+  const { signal } = new AbortController();
+  const ask = (session_id: unknown, prompt: unknown) => handle({ session_id, cwd: root, hook_event_name: 'UserPromptSubmit', prompt }, signal);
+  assert.deepEqual(await ask('a', 'add discounts'), { type: 'pass' });
+  snoozed = false;
+  for (const [session, prompt] of [['b', 'fix the header'], [4, 'x'], ['a', { text: 'x' }]]) assert.deepEqual(await ask(session, prompt), { type: 'pass' });
+  void handle({ session_id: 'a', cwd: root, tool_name: 'Write', tool_input: { file_path: 'a.ts', content: 'go();' } }, signal);
+  await tick();
+  const change = queue.current()!;
+  assert.deepEqual(change.requests, ['add discounts']);
+  assert.equal(change.folder, root);
+  queue.complete(change.id);
+});
