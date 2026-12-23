@@ -8,7 +8,8 @@ import type { Project } from './project.ts';
 /** `usedBy` is null until the project has been searched. `open` is for files not met before in this session. */
 export type BriefingState = {
   id: string;
-  status: 'loading' | 'ready' | 'failed';
+  /** `private` means that git ignores the file, so nothing is sent. */
+  status: 'loading' | 'ready' | 'failed' | 'private';
   usedBy: string[] | null;
   part?: string;
   briefing?: Briefing;
@@ -27,6 +28,7 @@ type Job = { change: Change; project: Project; abort: AbortController; state: Br
 
 const USERS_SENT = 5;
 const LINES_AROUND = 3;
+const LINES_SENT = 20;
 
 /** Prepares a briefing for one change at a time. */
 export class Briefer {
@@ -90,10 +92,11 @@ export class Briefer {
     const { change, project, abort } = job;
     const { ask, overviews } = this.options;
     try {
+      if (!(await project.canSend(change.path))) return this.update(job, { status: 'private' });
       const [users, overview] = await Promise.all([project.usedBy(change.path), overviews.saved(project)]);
       this.update(job, { usedBy: users.map((u) => u.path), part: overview && partOf(overview, change.path) });
       const usedBy = await Promise.all(
-        users.slice(0, USERS_SENT).map(async ({ path, lines }) => ({ path, excerpt: aroundLines((await project.read(path)) ?? '', lines, LINES_AROUND) })),
+        users.slice(0, USERS_SENT).map(async ({ path, lines }) => ({ path, excerpt: aroundLines((await project.read(path)) ?? '', lines.slice(0, LINES_SENT), LINES_AROUND) })),
       );
       abort.signal.throwIfAborted();
       const briefing = parseBriefing(await ask(buildBriefingPrompt(change, { usedBy, overview }), abort.signal));

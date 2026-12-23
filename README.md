@@ -63,7 +63,7 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
   | Briefings | The changed file, lines from up to five files that import it, your last three requests to Claude Code in that session, and the project overview |
   | Project overview | The README, the names of your files, the project's manifest such as `package.json`, and the start of up to 12 central files |
 
-- Briefings and the overview leave out files that git ignores and files whose names suggest secrets, such as `.env`, keys and credentials. A secret written into ordinary code is not recognised.
+- Briefings and the overview leave out files that git ignores, links that lead out of the project, and files whose names suggest secrets, such as `.env`, keys and credentials. A secret written into ordinary code is not recognised. If a project uses git but git can't be run, there are no briefings.
 - Your requests to Claude Code are kept in memory only, until VS Code closes.
 - To send nothing unless you ask, set `handtyped.comments` to `none`, and `handtyped.quickCheck` and `handtyped.briefing` to `false`.
 - Claude Code reaches the extension through a small server that only your own computer can connect to.

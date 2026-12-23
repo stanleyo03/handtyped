@@ -35,6 +35,45 @@ test('files that import another are found in each language', () => {
   for (const [target, files, expected] of cases) assert.deepEqual(users(target, files).sort(), [...expected].sort(), target);
 });
 
+test('imports are told apart from look-alikes', () => {
+  const cases: [target: string, files: Record<string, string>, expected: string[]][] = [
+    ['src/cart/index.ts', { 'src/a.ts': "import './cart/index.js';", 'src/b.ts': "import './cart/index';", 'src/c.ts': "import '@/cart';", 'src/d.ts': "import './other/index.js';" }, ['src/a.ts', 'src/b.ts', 'src/c.ts']],
+    ['css/_variables.scss', { 'css/a.scss': "@use 'variables';", 'css/x/b.scss': "@import '../variables';", 'css/c.scss': "@use '_variables.scss';", 'css/d.scss': "@use 'other';" }, ['css/a.scss', 'css/x/b.scss', 'css/c.scss']],
+    ['src/mod.ts', { 'src/a.ts': "import './mod';", 'b.ts': "import './src';" }, ['src/a.ts']],
+    ['shop/index.py', { 'a.py': 'import shop.index', 'b.py': 'import shop' }, ['a.py']],
+    ['src/utils.ts', { 'src/x/a.ts': "import '@/utils';", 'b.ts': "import 'utils';" }, ['src/x/a.ts']],
+    ['src/deep/x/utils.ts', { 'src/a.ts': "import '@/utils';" }, []],
+    ['src/types.d.ts', { 'src/a.ts': "import type { T } from './types';" }, ['src/a.ts']],
+    ['src/Button.tsx', { 'src/a.tsx': "import './Button.css';", 'src/b.tsx': "import './Button';" }, ['src/b.tsx']],
+    ['src/Button.css', { 'src/a.tsx': "import './Button';", 'src/b.tsx': "import './Button.css';" }, ['src/b.tsx']],
+    ['src/user.ts', { 'src/a.ts': "import './user.service';", 'src/b.ts': "/*\nimport './user';\n*/", 'src/c.ts': "import './user.js';" }, ['src/c.ts']],
+    ['src/user.service.ts', { 'src/a.ts': "import './user.service';" }, ['src/a.ts']],
+    ['http/server.go', { 'a.go': 'import "net/http"', 'b.go': 'import "shop/http"' }, ['b.go']],
+    ['log/log.go', { 'a.go': 'import (\n\t"log"\n)' }, []],
+    ['src/store/error.rs', { 'src/a.rs': 'use crate::web::error;', 'src/b.rs': 'use crate::store::error::E;', 'src/store/mod.rs': 'mod error;', 'src/store/c.rs': 'use super::error::E;', 'src/web/mod.rs': 'mod error;' }, ['src/b.rs', 'src/store/mod.rs', 'src/store/c.rs']],
+    ['src/store/mod.rs', { 'src/store/c.rs': 'use super::Store;', 'src/store/d.rs': 'use super::error::E;', 'src/main.rs': 'mod store;' }, ['src/store/c.rs', 'src/main.rs']],
+    ['com/shop/Cart.java', { 'com/web/A.java': 'import com.shop.*;\nclass A { Cart c; }', 'com/web/B.java': 'import com.shop.*;\nclass B { Order o; }', 'com/shop/C.java': 'f("http://x", new Cart());', 'com/shop/D.java': 'f("Cart missing");' }, ['com/web/A.java', 'com/shop/C.java']],
+    ['Models/Cart.cs', { 'A.cs': 'var x = "Cart missing";', 'B.cs': 'Open(@"C:\\", new Cart());' }, ['B.cs']],
+  ];
+  for (const [target, files, expected] of cases) assert.deepEqual(users(target, files).sort(), [...expected].sort(), target);
+});
+
+test('unusual files are searched quickly', () => {
+  const n = 200_000;
+  const fill = (text: string) => text.repeat(Math.ceil(n / text.length));
+  const cases: [string, string][] = [
+    ['a.html', fill('<script ')], ['a.html', fill('<link ')], ['a.ts', `import${' '.repeat(50_000)}`.repeat(3)], ['a.ts', `from${' '.repeat(n)}`], ['a.ts', fill("import'a';")], ['a.ts', fill('/*\n')],
+    ['a.py', `from ${'.'.repeat(n)}`], ['a.py', `from${' '.repeat(n)}`], ['a.py', fill('from a import (\n')], ['a.rs', fill('use crate\n')], ['a.rs', fill('pub(')],
+    ['a.java', fill('/*')], ['a.java', fill('\\"')], ['a.java', fill('"')], ['a.cs', fill('@"')], ['a.cs', fill('Ab ')], ['a.go', fill('import "a"\n')], ['a.cpp', fill('#include "a"\n')], ['a.php', fill('require (')], ['a.rb', `require${' '.repeat(n)}`],
+  ];
+  for (const [path, text] of cases) {
+    const from = performance.now();
+    importsOf(path, text);
+    const took = performance.now() - from;
+    assert.ok(took < 1000, `${path} ${JSON.stringify(text.slice(0, 20))} took ${took} ms`);
+  }
+});
+
 test('a file does not use itself, and the importing lines are given', () => {
   assert.deepEqual(usedBy('a.ts', parse({ 'a.ts': "import './a';", 'b.ts': "\nimport './a';\nexport * from './a';" })), [{ path: 'b.ts', lines: [2, 3] }]);
 });
@@ -46,8 +85,8 @@ test('central files are those imported most, then likely starting points', () =>
 });
 
 test('files that may hold secrets are recognised', () => {
-  for (const p of ['.env', 'web/.env.local', 'prod.env', 'server.pem', 'a/id_rsa', 'x.key', 'config/credentials.json', 'aws-credentials', 'secrets.yaml', 'secrets/db.ts', 'client_secret.json', '.npmrc', '.netrc', 'a.pfx']) assert.ok(isSecret(p), p);
-  for (const p of ['.env.example', 'src/env.ts', 'keyboard.ts', 'src/key.ts', 'secretary.ts', 'README.md']) assert.ok(!isSecret(p), p);
+  for (const p of ['.env', 'web/.env.local', 'prod.env', 'server.pem', 'a/id_rsa', 'x.key', 'config/credentials.json', 'aws-credentials', 'secrets.yaml', 'secrets/db.ts', 'client_secret.json', '.npmrc', '.netrc', 'a.pfx', 'clientSecret.ts', 'serviceAccountKey.json', 'passwords.txt', 'app.p8', 'key.ppk', 'terraform.tfvars', '.envrc']) assert.ok(isSecret(p), p);
+  for (const p of ['.env.example', 'src/env.ts', 'keyboard.ts', 'src/key.ts', 'secretary.ts', 'README.md', 'src/PasswordInput.tsx']) assert.ok(!isSecret(p), p);
 });
 
 function repo(t: { after(f: () => void): void }, files: Record<string, string>, git = true) {
@@ -92,4 +131,37 @@ test('large projects are searched nearest first, and large files from the top', 
   const root = repo(t, { ...files, 'near/a.ts': "import './b';", 'near/b.ts': '', 'near/big.ts': `import './b';${' '.repeat(300_000)}import './a';` });
   const project = new Project(root, async () => [], 3);
   assert.deepEqual((await project.usedBy('near/b.ts')).map((u) => u.path), ['near/a.ts', 'near/big.ts']);
+});
+
+test('only files that git does not ignore may be sent', async (t) => {
+  const root = repo(t, { '.gitignore': 'private.ts\nlocal/\n', 'private.ts': '', 'a.ts': '' });
+  const project = new Project(root, async () => []);
+  assert.deepEqual(await Promise.all(['a.ts', 'new/b.ts', 'private.ts', 'local/new.ts', '.env', '../x.ts'].map((f) => project.canSend(f))), [true, true, false, false, false, false]);
+});
+
+test('nothing is listed or sent when git should know what to ignore but fails', async (t) => {
+  for (const extra of ['.gitignore', 'sub/.gitignore', '.git']) {
+    const root = repo(t, { 'a.ts': '', [extra]: 'broken' }, false);
+    const project = new Project(root, async () => ['a.ts', extra]);
+    assert.deepEqual(await project.files(), [], extra);
+    assert.equal(await project.canSend('a.ts'), false, extra);
+  }
+  const plain = new Project(repo(t, { 'a.ts': '' }, false), async () => ['a.ts']);
+  assert.equal(await plain.canSend('new.ts'), true);
+});
+
+test('links out of the project are not followed', async (t) => {
+  const outside = repo(t, { 'leak.ts': "import '../a';" }, false);
+  const root = repo(t, { 'a.ts': '' });
+  fs.symlinkSync(outside, path.join(root, 'linked'), 'junction');
+  const project = new Project(root, async () => []);
+  assert.equal(await project.read('linked/leak.ts'), null);
+  assert.equal(await project.canSend('linked/leak.ts'), false);
+  assert.equal(await project.canSend('linked/new.ts'), false);
+  assert.deepEqual(await project.usedBy('a.ts'), []);
+});
+
+test('letter case does not matter where the system ignores it', { skip: process.platform !== 'win32' }, async (t) => {
+  const project = new Project(repo(t, { 'src/a.ts': '', 'b.ts': "import './src/a';" }), async () => []);
+  assert.deepEqual((await project.usedBy('SRC/A.ts')).map((u) => u.path), ['b.ts']);
 });

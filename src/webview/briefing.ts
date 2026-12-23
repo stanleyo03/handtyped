@@ -24,7 +24,7 @@ function usedBy(files: string[], open: (path: string) => void): (Node | string)[
 /** `started` means that typing has begun, so the code must stay where it is. */
 export function showBriefing({ id, status, briefing, usedBy: files, part, open }: BriefingState, started: boolean, openFile: (path: string) => void): void {
   $('briefing').hidden = false;
-  $('brief-why').textContent = briefing?.why ?? { loading: 'Writing a briefing…', ready: '', failed: 'The briefing could not be written.' }[status];
+  $('brief-why').textContent = briefing?.why ?? { loading: 'Writing a briefing…', ready: '', failed: 'The briefing could not be written.', private: 'No briefing, because git ignores this file or could not be asked about it.' }[status];
   $('brief-title').hidden = !briefing;
   $('retry-briefing').hidden = status !== 'failed';
 
@@ -35,7 +35,7 @@ export function showBriefing({ id, status, briefing, usedBy: files, part, open }
     facts.push(el('dt', '', label), value);
   };
   if (briefing) add('This file', briefing.purpose + (part ? ` Part of ${part}.` : ''));
-  add('Used by', ...(files ? usedBy(files, openFile) : ['Searching…']));
+  if (status !== 'private') add('Used by', ...(files ? usedBy(files, openFile) : ['Searching…']));
   for (const [i, { word, meaning }] of (briefing?.words ?? []).entries()) {
     add(i === 0 ? 'Words' : '', el('strong', '', word), `: ${meaning}`);
   }

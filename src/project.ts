@@ -10,15 +10,19 @@ const MAX_SEARCHED = 3000;
 /** Imports are nearly always at the top, so this much of a large file is enough. */
 const MAX_BYTES = 200_000;
 const SEARCH_MS = 2000;
+const GIT_MS = 10_000;
 const BATCH = 50;
+const IGNORES_CASE = process.platform === 'win32' || process.platform === 'darwin';
 const GENERATED = /(^|\/)(node_modules|bower_components|vendor|dist|build|out|target|coverage|venv|__pycache__|\.[^/]+)\//;
+
+type Listing = { files: string[]; by: 'git' | 'folder' | 'nothing' };
 
 /** The files of one project folder, and which of them use each other. */
 export class Project {
   readonly root: string;
   private readonly listOtherwise: () => Promise<string[]>;
   private readonly maxSearched: number;
-  private listing: Promise<string[]> | undefined;
+  private listing: Promise<Listing> | undefined;
   /** What each file imports, for as long as the file stays the same. */
   private readonly parsed = new Map<string, { stamp: string; imports: Import[] }>();
 
@@ -30,9 +34,8 @@ export class Project {
   }
 
   /** Paths from the root with forward slashes, without ignored files and secrets. */
-  files(): Promise<string[]> {
-    this.listing ??= this.list();
-    return this.listing;
+  async files(): Promise<string[]> {
+    return (await this.list()).files;
   }
 
   async codeFiles(): Promise<string[]> {
@@ -44,37 +47,85 @@ export class Project {
     this.listing = undefined;
   }
 
-  /** Null for a file that is missing, outside the project, or may hold secrets. */
-  async read(file: string): Promise<string | null> {
-    const full = path.join(this.root, file);
-    if (isSecret(file) || !contains(this.root, full)) return null;
+  /** Whether a file's contents may be sent to Claude. The file may be one that is about to be created. */
+  async canSend(file: string): Promise<boolean> {
+    if (isSecret(file) || !(await this.isInside(file))) return false;
+    const { files, by } = await this.list();
+    if (files.includes(await this.spelled(file))) return true;
+    if (by !== 'git') return by === 'folder';
     try {
-      // A link could lead out of the project.
-      return (await fs.lstat(full)).isFile() ? await fs.readFile(full, 'utf8') : null;
-    } catch {
-      return null;
+      await this.git('check-ignore', '-q', '--', file);
+      return false;
+    } catch (error) {
+      return (error as { code?: unknown }).code === 1; // Not ignored. Anything else means git could not tell.
     }
   }
 
+  /** Null for a file that is missing, outside the project, or may hold secrets. */
+  async read(file: string): Promise<string | null> {
+    return (await this.isReadable(file)) ? fs.readFile(path.join(this.root, file), 'utf8').catch(() => null) : null;
+  }
+
   async usedBy(file: string): Promise<User[]> {
-    return usedBy(file, await this.parse(file));
+    const listed = await this.spelled(file);
+    return usedBy(listed, await this.parse(listed));
   }
 
   async central(max: number): Promise<string[]> {
     return central(await this.parse(''), max);
   }
 
-  private async list(): Promise<string[]> {
-    let files: string[];
+  private list(): Promise<Listing> {
+    this.listing ??= this.find();
+    return this.listing;
+  }
+
+  private async find(): Promise<Listing> {
+    const allowed = (files: string[]) => files.filter((file) => !isSecret(file));
     try {
-      const { stdout } = await promisify(execFile)('git', ['ls-files', '-z', '-co', '--exclude-standard'], {
-        cwd: this.root, maxBuffer: 100 * 1024 * 1024, windowsHide: true,
-      });
-      files = [...new Set(stdout.split('\0').filter(Boolean))];
+      return { files: allowed([...new Set((await this.git('ls-files', '-z', '-co', '--exclude-standard')).split('\0').filter(Boolean))]), by: 'git' };
     } catch {
-      files = (await this.listOtherwise()).filter((file) => !GENERATED.test(file));
+      const files = (await this.listOtherwise()).filter((file) => !GENERATED.test(file));
+      // Without git there is no telling which files are meant to stay private.
+      if ((await this.hasGit()) || files.some((file) => path.posix.basename(file) === '.gitignore')) return { files: [], by: 'nothing' };
+      return { files: allowed(files), by: 'folder' };
     }
-    return files.filter((file) => !isSecret(file));
+  }
+
+  private async git(...args: string[]): Promise<string> {
+    return (await promisify(execFile)('git', args, { cwd: this.root, maxBuffer: 100 * 1024 * 1024, timeout: GIT_MS, windowsHide: true })).stdout;
+  }
+
+  private async hasGit(): Promise<boolean> {
+    for (let at = this.root; ; at = path.dirname(at)) {
+      if (await fs.lstat(path.join(at, '.git')).then(() => true, () => false)) return true;
+      if (path.dirname(at) === at) return false;
+    }
+  }
+
+  /** The path as it is listed, where the system does not tell upper from lower case. */
+  private async spelled(file: string): Promise<string> {
+    const files = await this.files();
+    if (!IGNORES_CASE || files.includes(file)) return file;
+    return files.find((other) => other.toLowerCase() === file.toLowerCase()) ?? file;
+  }
+
+  /** Whether a path stays in the project once links are followed, judged by its nearest folder that exists. */
+  private async isInside(file: string): Promise<boolean> {
+    const full = path.join(this.root, file);
+    if (!contains(this.root, full)) return false;
+    for (let at = full; ; at = path.dirname(at)) {
+      try {
+        return contains(await fs.realpath(this.root), await fs.realpath(at));
+      } catch {
+        if (path.dirname(at) === at) return false;
+      }
+    }
+  }
+
+  private async isReadable(file: string): Promise<boolean> {
+    if (isSecret(file) || !(await this.isInside(file))) return false;
+    return fs.lstat(path.join(this.root, file)).then((stat) => stat.isFile(), () => false);
   }
 
   /** Reads what the code files import, starting near `file`, until the limits are reached. */
@@ -92,16 +143,15 @@ export class Project {
       .slice(0, this.maxSearched);
     const out: Parsed[] = [];
     for (let i = 0; i < files.length && Date.now() < until; i += BATCH) {
-      const batch = await Promise.all(files.slice(i, i + BATCH).map(({ other }) => this.imports(other)));
+      const batch = await Promise.all(files.slice(i, i + BATCH).map(({ other }) => this.imports(other, until)));
       out.push(...batch.filter((p) => p !== null));
     }
     return out;
   }
 
   private async readStart(file: string): Promise<string | null> {
-    const full = path.join(this.root, file);
-    if (!(await fs.lstat(full)).isFile()) return null;
-    const handle = await fs.open(full);
+    if (!(await this.isReadable(file))) return null;
+    const handle = await fs.open(path.join(this.root, file));
     try {
       const { buffer, bytesRead } = await handle.read(Buffer.alloc(MAX_BYTES), 0, MAX_BYTES, 0);
       return buffer.toString('utf8', 0, bytesRead);
@@ -110,14 +160,14 @@ export class Project {
     }
   }
 
-  private async imports(file: string): Promise<Parsed | null> {
+  private async imports(file: string, until: number): Promise<Parsed | null> {
     try {
       const { size, mtimeMs } = await fs.lstat(path.join(this.root, file));
       const stamp = `${size} ${mtimeMs}`;
       let known = this.parsed.get(file);
       if (known?.stamp !== stamp) {
         const text = size > MAX_BYTES ? await this.readStart(file) : await this.read(file);
-        if (text === null) return null;
+        if (text === null || Date.now() > until) return null;
         known = { stamp, imports: importsOf(file, text) };
         this.parsed.set(file, known);
       }

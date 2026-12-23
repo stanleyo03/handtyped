@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -87,4 +88,14 @@ test('a failure keeps what uses the file, and is only tried again when asked', a
 test('files that may hold secrets get no briefing', (t) => {
   const s = setup(t, async () => assert.fail('asked'));
   assert.equal(s.briefer.show(s.change('1', 'secrets.ts')), undefined);
+});
+
+test('a file git ignores gets no briefing, and nothing is sent', async (t) => {
+  const s = setup(t, async () => assert.fail('asked'));
+  execFileSync('git', ['init', '-q'], { cwd: s.change('1').folder! });
+  fs.writeFileSync(path.join(s.change('1').folder!, '.gitignore'), 'price.ts\n');
+  s.briefer.show(s.change('1'));
+  await until(() => s.updates.at(-1)?.status === 'private');
+  s.briefer.retry('1');
+  assert.equal(s.updates.at(-1)!.status, 'private');
 });
