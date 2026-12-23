@@ -53,7 +53,8 @@ test('the prompt holds the readme, files, manifest and central files, each cut t
 
 function setup(t: TestContext, count = 6) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'handtyped-'));
-  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  // git may still be running in the folder, which keeps Windows from deleting it.
+  t.after(() => fs.promises.rm(home, { recursive: true, force: true, maxRetries: 40, retryDelay: 50 }));
   const root = path.join(home, 'project');
   fs.mkdirSync(root);
   const names = Array.from({ length: count }, (_, i) => `f${i}.ts`);

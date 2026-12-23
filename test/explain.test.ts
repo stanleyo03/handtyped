@@ -127,3 +127,9 @@ test('timing out or cancelling also stops the program behind a .cmd file', windo
   await cancelled;
   assert.ok(await stopped(cancelledPid));
 });
+
+test('an explanation is asked for with what is known about the file', () => {
+  const change = { id: '1', path: 'a.ts', languageId: 'typescript', occurrences: 1, lines: [{ kind: 'added' as const, text: 'go();' }] };
+  assert.match(buildPrompt(change, 0, 'go', 'What the file is for: totals.'), /<about-the-file>\nWhat the file is for: totals\./);
+  assert.doesNotMatch(buildPrompt(change, 0, 'go'), /about-the-file/);
+});

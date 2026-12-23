@@ -40,6 +40,14 @@ export const pageHtml = (options: PageOptions): string => page('Handtyped', `<he
   </div>
   <div id="progress" role="progressbar" aria-label="Typed so far" aria-valuemin="0" aria-valuemax="100"><div id="bar"></div></div>
 </header>
+<section id="briefing" aria-label="Briefing" hidden>
+  <details id="brief">
+    <summary><strong id="brief-title">Why this change:</strong> <span id="brief-why" role="status"></span></summary>
+    <dl id="brief-facts"></dl>
+  </details>
+  <button id="retry-briefing" class="quiet" hidden>Try again</button>
+  <button id="open-overview" class="quiet">Project overview</button>
+</section>
 <p id="result" role="status" hidden></p>
 <div id="work" hidden>
   <main id="code" tabindex="-1">
@@ -94,4 +102,17 @@ export const progressHtml = (options: PageOptions): string => page('Handtyped Pr
     <details><summary>Last 30 days as a table</summary><div id="by-day"></div></details>
     <p id="storage">Stored only on this computer, without code or file names. <button id="clear" class="quiet">Clear history</button></p>
   </div>
+</main>`, options);
+
+export const overviewHtml = (options: PageOptions): string => page('Project Overview', `<main id="overview-page">
+  <h1 id="project-name"></h1>
+  <p id="overview-status" role="status"></p>
+  <div id="overview" hidden>
+    <p id="what"></p>
+    <h2>Main parts</h2>
+    <div id="parts"></div>
+    <section id="flow-section"><h2>How it works, step by step</h2><ol id="flow"></ol></section>
+    <section id="start-section"><h2>Where to start reading</h2><ul id="start"></ul></section>
+  </div>
+  <p id="written-by"><span id="written"></span> <button id="rewrite" class="quiet" hidden>Rewrite</button></p>
 </main>`, options);

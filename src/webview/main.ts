@@ -6,6 +6,7 @@ import type { CommentLevel } from '../core/preferences.ts';
 import { backspace, completeWord, press, start, stats, targets } from '../core/typing.ts';
 import type { Change, Stats, Target, TypingState } from '../core/types.ts';
 import type { FromWebview, PanelPreferences, ToWebview } from '../messages.ts';
+import { hideBriefing, showBriefing } from './briefing.ts';
 import { hideCheck, showCheck } from './check.ts';
 import { applyTheme } from './theme.ts';
 
@@ -23,7 +24,7 @@ let goal: Target[] = [];
 /** Index into `goal` of each line's first character, keyed by line. */
 let firstTarget = new Map<number, number>();
 let rows: HTMLElement[] = [];
-let preferences: PanelPreferences = { minAccuracy: 90, comments: 'none', onMistake: 'continue', tabCompletion: true };
+let preferences: PanelPreferences = { minAccuracy: 90, comments: 'none', onMistake: 'continue', tabCompletion: true, briefing: true };
 /** The level whose comments are on screen, if any have arrived. */
 let commented: CommentLevel | undefined;
 /** Syntax colours by line, once they have arrived. */
@@ -430,6 +431,15 @@ $('retry-comments').addEventListener('click', () => {
   if (change) post({ type: 'retryComments', id: change.id });
   focusWork();
 });
+$('retry-briefing').addEventListener('click', () => {
+  if (change) post({ type: 'retryBriefing', id: change.id });
+  focusWork();
+});
+$('open-overview').addEventListener('click', () => post({ type: 'openOverview' }));
+// After a click, typing goes on. From the keyboard, focus stays so that the links can be reached.
+$('brief').addEventListener('click', (e) => {
+  if (e.detail > 0 && (e.target as Element).closest('summary')) setTimeout(focusWork);
+});
 $('settings').addEventListener('click', () => post({ type: 'openSettings' }));
 $('skip').addEventListener('click', () => {
   if (!change) return;
@@ -477,6 +487,7 @@ function show(message: Extract<ToWebview, { type: 'show' }>): void {
   $('notes').textContent = notes.join(', ');
   if (!isNew) {
     if (levelChanged) clearComments();
+    if (!preferences.briefing) hideBriefing();
     renderStats();
     return;
   }
@@ -485,6 +496,7 @@ function show(message: Extract<ToWebview, { type: 'show' }>): void {
   for (const id of ['header', 'work', 'footer']) $(id).hidden = false;
   $('empty').hidden = true;
   hideCheck();
+  hideBriefing();
   $('reject-form').hidden = true;
   $<HTMLInputElement>('reason').value = '';
   closeExplanation();
@@ -503,6 +515,7 @@ function show(message: Extract<ToWebview, { type: 'show' }>): void {
 function clearWork(): void {
   change = undefined;
   closeExplanation();
+  hideBriefing();
   notify(null);
   for (const id of ['header', 'work', 'footer']) $(id).hidden = true;
 }
@@ -512,7 +525,9 @@ const EMPTY_NOTE = $('empty-note').textContent;
 window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
   if (data.type === 'show') show(data);
   else if (data.type === 'comments') receiveComments(data);
-  else if (data.type === 'theme') {
+  else if (data.type === 'briefing') {
+    if (data.state.id === change?.id) showBriefing(data.state, state.typed.length > 0, (path) => post({ type: 'openFile', path }));
+  } else if (data.type === 'theme') {
     applyTheme(data.theme);
     themes.value = data.theme;
   } else if (data.type === 'colors') {

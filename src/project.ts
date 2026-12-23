@@ -16,13 +16,15 @@ const GENERATED = /(^|\/)(node_modules|bower_components|vendor|dist|build|out|ta
 export class Project {
   readonly root: string;
   private readonly listOtherwise: () => Promise<string[]>;
+  private readonly maxSearched: number;
   private listing: Promise<string[]> | undefined;
   /** What each file imports, for as long as the file stays the same. */
   private readonly parsed = new Map<string, { stamp: string; imports: Import[] }>();
 
   /** `listOtherwise` lists files when git cannot. */
-  constructor(root: string, listOtherwise: () => Promise<string[]>) {
+  constructor(root: string, listOtherwise: () => Promise<string[]>, maxSearched = MAX_SEARCHED) {
     this.root = root;
+    this.maxSearched = maxSearched;
     this.listOtherwise = listOtherwise;
   }
 
@@ -86,7 +88,7 @@ export class Project {
     const files = (await this.codeFiles())
       .map((other) => ({ other, shared: shared(other) }))
       .sort((a, b) => b.shared - a.shared)
-      .slice(0, MAX_SEARCHED);
+      .slice(0, this.maxSearched);
     const out: Parsed[] = [];
     for (let i = 0; i < files.length && Date.now() < until; i += BATCH) {
       const batch = await Promise.all(files.slice(i, i + BATCH).map(({ other }) => this.imports(other)));

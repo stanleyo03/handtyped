@@ -17,6 +17,9 @@ function setup(t: TestContext, exclude: string[] = [], preferences: Partial<Pref
   return { root, queue, send, handle, file: path.join(root, 'src', 'a.ts') };
 }
 const tick = () => new Promise((r) => setTimeout(r, 30));
+const queued = async (queue: ChangeQueue) => {
+  for (const end = Date.now() + 5000; queue.size() === 0 && Date.now() < end; ) await tick();
+};
 
 test('a code change is queued with a readable path and boilerplate marked', async (t) => {
   const { queue, send, file } = setup(t);
@@ -62,13 +65,13 @@ test('a retry is allowed only while the file is unchanged', async (t) => {
   fs.writeFileSync(file_path, 'a\n');
   const edit = { file_path, old_string: 'a', new_string: 'b' };
   const first = send('Edit', edit);
-  await tick();
+  await queued(queue);
   queue.complete(queue.current()!.id);
   await first;
   assert.deepEqual(await send('Edit', edit), { type: 'allow' });
   fs.writeFileSync(file_path, 'a\nmore\n');
   void send('Edit', edit);
-  await tick();
+  await queued(queue);
   assert.equal(queue.size(), 1);
 });
 

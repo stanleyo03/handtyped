@@ -7,19 +7,24 @@ import * as vscode from 'vscode';
 import { addHook, hasHook, removeHook } from './core/hookConfig.ts';
 import { createHandler } from './core/intake.ts';
 import { applyChoice, isTyped, KINDS, skippedPart } from './core/kinds.ts';
+import { askClaude } from './core/explain.ts';
 import { isExcluded } from './core/paths.ts';
 import { ChangeQueue } from './core/queue.ts';
 import { Snooze } from './core/snooze.ts';
 import { THEME_SETTINGS } from './editorTheme.ts';
 import { History } from './history.ts';
 import { INSTALLED_FILE, type Installed } from './hook/installed.ts';
+import { OverviewPanel } from './overviewPanel.ts';
+import { Overviews } from './overviews.ts';
 import { TypingPanel } from './panel.ts';
 import { ProgressPanel } from './progressPanel.ts';
+import { projectAt } from './projects.ts';
 import { type Server, startServer } from './server.ts';
-import { preferences, savePreference } from './settings.ts';
+import { claudeProgram, preferences, savePreference } from './settings.ts';
 
 const MINUTE_MS = 60_000;
 const SNOOZE_CHECK_MS = 5_000;
+const OVERVIEW_TIMEOUT_MS = 180_000;
 const HOOK_FILE = 'handtyped-hook.mjs';
 let server: Server | undefined;
 
@@ -30,7 +35,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const snooze = new Snooze();
   const history = new History(context.globalStorageUri.fsPath);
   const progress = new ProgressPanel(context.extensionUri, history);
-  const panel = new TypingPanel({ extensionUri: context.extensionUri, queue, snooze, record: (entry) => void history.add(entry) });
+  const closing = new AbortController();
+  const overviews = new Overviews(context.storageUri?.fsPath, (prompt) =>
+    askClaude(prompt, { ...claudeProgram(), signal: closing.signal, timeoutMs: OVERVIEW_TIMEOUT_MS }),
+  );
+  const overview = new OverviewPanel(context.extensionUri, overviews);
+  const panel = new TypingPanel({ extensionUri: context.extensionUri, queue, snooze, overviews, record: (entry) => void history.add(entry) });
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left);
   const updateStatus = () => {
     if (snooze.active()) {
@@ -78,10 +88,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }, SNOOZE_CHECK_MS);
   };
 
-  const command = (name: string, run: () => Promise<void> | void) =>
-    vscode.commands.registerCommand(name, async () => {
+  const command = (name: string, run: (argument?: unknown) => Promise<void> | void) =>
+    vscode.commands.registerCommand(name, async (argument?: unknown) => {
       try {
-        await run();
+        await run(argument);
       } catch (error) {
         void vscode.window.showErrorMessage(`Handtyped: ${(error as Error).message}`);
       }
@@ -89,7 +99,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     panel,
     progress,
+    overview,
     status,
+    { dispose: () => closing.abort(new Error('VS Code is closing.')) },
     { dispose: () => clearInterval(waking) },
     command('handtyped.show', () => panel.open()),
     command('handtyped.enable', () => enable(context)),
@@ -98,6 +110,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     command('handtyped.snooze', startSnooze),
     command('handtyped.resume', resume),
     command('handtyped.progress', () => progress.open()),
+    command('handtyped.overview', async (folder) => {
+      const root = typeof folder === 'string' && openFolders().includes(folder) ? folder : await chooseFolder();
+      if (root) overview.open(projectAt(root));
+    }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (THEME_SETTINGS.some((key) => e.affectsConfiguration(key))) panel.recolor();
       if (!e.affectsConfiguration('handtyped')) return;
@@ -105,6 +121,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       queue.release((change) => isExcluded(change.path, exclude));
       panel.refresh();
       void progress.refresh();
+      void overview.refresh();
     }),
     vscode.window.onDidChangeActiveColorTheme(() => panel.recolor()),
     vscode.workspace.onDidChangeWorkspaceFolders(() => void server?.setFolders(openFolders())),
@@ -152,11 +169,11 @@ async function refreshSettings(file: string, hook: string): Promise<void> {
   }
 }
 
-async function chooseSettings(): Promise<string | undefined> {
+async function chooseFolder(): Promise<string | undefined> {
   const folders = vscode.workspace.workspaceFolders ?? [];
   if (folders.length === 0) throw new Error('Open a folder first.');
   const folder = folders.length === 1 ? folders[0] : await vscode.window.showWorkspaceFolderPick();
-  return folder && settingsFile(folder.uri.fsPath);
+  return folder?.uri.fsPath;
 }
 
 async function read(file: string): Promise<string | null> {
@@ -169,8 +186,9 @@ async function read(file: string): Promise<string | null> {
 }
 
 async function enable(context: vscode.ExtensionContext): Promise<void> {
-  const file = await chooseSettings();
-  if (!file) return;
+  const folder = await chooseFolder();
+  if (!folder) return;
+  const file = settingsFile(folder);
   try {
     await promisify(execFile)('node', ['--version'], { windowsHide: true });
   } catch {
@@ -179,9 +197,10 @@ async function enable(context: vscode.ExtensionContext): Promise<void> {
   const updated = addHook(await read(file), await copyHook(context));
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, updated);
-  void vscode.window.showInformationMessage(
-    'Handtyped is on for this project. Code that Claude Code proposes will open here for you to type.',
-  );
+  const showOverview = 'Show Project Overview';
+  void vscode.window
+    .showInformationMessage('Handtyped is on for this project. Code that Claude Code proposes will open here for you to type. New to this code? Read an overview first.', showOverview)
+    .then((picked) => picked === showOverview && vscode.commands.executeCommand('handtyped.overview', folder));
 }
 
 async function chooseFiles(): Promise<void> {
@@ -198,8 +217,9 @@ async function chooseFiles(): Promise<void> {
 }
 
 async function disable(): Promise<void> {
-  const file = await chooseSettings();
-  if (!file) return;
+  const folder = await chooseFolder();
+  if (!folder) return;
+  const file = settingsFile(folder);
   const current = await read(file);
   if (current !== null) await fs.writeFile(file, removeHook(current));
   void vscode.window.showInformationMessage('Handtyped is off for this project. Claude Code edits files directly again.');

@@ -17,6 +17,8 @@ export type Preferences = {
   quickCheck: boolean;
   /** Tab finishes the word being typed. */
   tabCompletion: boolean;
+  /** Explain what each change is for, above the code. */
+  briefing: boolean;
 };
 
 /** Kept equal to the defaults in package.json by a test. */
@@ -31,6 +33,7 @@ export const DEFAULTS: Preferences = {
   syntaxHighlighting: true,
   quickCheck: true,
   tabCompletion: true,
+  briefing: true,
 };
 
 /** Settings can be edited by hand, so anything unusable falls back to its default. */
@@ -63,6 +66,7 @@ export function readPreferences(get: (key: string) => unknown): Preferences {
     syntaxHighlighting: pick('syntaxHighlighting', (v) => typeof v === 'boolean'),
     quickCheck: pick('quickCheck', (v) => typeof v === 'boolean'),
     tabCompletion: pick('tabCompletion', (v) => typeof v === 'boolean'),
+    briefing: pick('briefing', (v) => typeof v === 'boolean'),
   };
 }
 

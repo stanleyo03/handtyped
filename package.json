@@ -80,6 +80,11 @@
         "command": "handtyped.progress",
         "category": "Handtyped",
         "title": "Show Progress"
+      },
+      {
+        "command": "handtyped.overview",
+        "category": "Handtyped",
+        "title": "Show Project Overview"
       }
     ],
     "configuration": {
@@ -242,6 +247,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Colour code by its syntax. Code you have not typed yet is shown in a faded version."
+        },
+        "handtyped.briefing": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show a briefing above each change: why it is made, what the file is for and what uses it. Claude writes it from the changed file, files that import it and your last requests to Claude Code, which counts towards your usage. Also writes an overview of the project once."
         },
         "handtyped.quickCheck": {
           "type": "boolean",

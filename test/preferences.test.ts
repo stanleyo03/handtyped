@@ -14,7 +14,7 @@ test('missing settings give the defaults, which match package.json', () => {
 test('valid settings are used', () => {
   const values = {
     minAccuracy: 75, exclude: ['*.css'], comments: 'verbose', maxLines: 40, onMistake: 'wait',
-    theme: 'nord', syntaxHighlighting: false, quickCheck: false, tabCompletion: false,
+    theme: 'nord', syntaxHighlighting: false, quickCheck: false, tabCompletion: false, briefing: false,
     fillIn: { imports: false, comments: false, boilerplate: false, semicolons: true, commas: true, brackets: true, quotes: true },
   };
   assert.deepEqual(read(values), values);
@@ -24,7 +24,7 @@ test('unusable settings fall back one by one', () => {
   for (const bad of [
     { minAccuracy: '90' }, { minAccuracy: 101 }, { minAccuracy: Number.NaN }, { exclude: '*.css' }, { comments: 'loud' },
     { maxLines: 'abc' }, { maxLines: -1 }, { maxLines: 2.5 }, { onMistake: null }, { fillIn: [] }, { fillIn: 'imports' },
-    { theme: 'neon' }, { theme: 4 }, { syntaxHighlighting: 'yes' }, { quickCheck: 1 }, { tabCompletion: 'on' },
+    { theme: 'neon' }, { theme: 4 }, { syntaxHighlighting: 'yes' }, { quickCheck: 1 }, { tabCompletion: 'on' }, { briefing: null },
   ]) assert.deepEqual(read(bad), DEFAULTS, JSON.stringify(bad));
   assert.deepEqual(read({ exclude: ['*.css', 3] }).exclude, ['*.css']);
   assert.deepEqual(read({ fillIn: { quotes: true, imports: 'no' } }).fillIn, { ...DEFAULTS.fillIn, quotes: true });

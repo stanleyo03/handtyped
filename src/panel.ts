@@ -1,5 +1,6 @@
 import path from 'node:path';
 import * as vscode from 'vscode';
+import { Briefer } from './briefer.ts';
 import { buildCheckPrompt, type Check, parseCheck } from './core/check.ts';
 import { CommentStore } from './core/comments.ts';
 import { askClaude, buildPrompt } from './core/explain.ts';
@@ -14,6 +15,8 @@ import type { Change, TypingState } from './core/types.ts';
 import { syntaxFor } from './editorTheme.ts';
 import { HighlightClient } from './highlightClient.ts';
 import type { FromWebview, ToWebview } from './messages.ts';
+import type { Overviews } from './overviews.ts';
+import { openProjectFile, projectAt } from './projects.ts';
 import { claudeProgram, preferences, savePreference } from './settings.ts';
 import { pageHtml } from './webview/html.ts';
 import { createPage } from './webviewPage.ts';
@@ -21,11 +24,12 @@ import { createPage } from './webviewPage.ts';
 const EXPLAIN_TIMEOUT_MS = 60_000;
 const COMMENTS_TIMEOUT_MS = 120_000;
 const CHECK_TIMEOUT_MS = 120_000;
+const BRIEFING_TIMEOUT_MS = 120_000;
 const SNOOZED = 'Handtyped is snoozed, so Claude Code applies changes itself. Click the status bar to resume.';
 /** Shorter changes rarely hold anything worth asking about. */
 const CHECK_LINES = 3;
 
-export type PanelOptions = { extensionUri: vscode.Uri; queue: ChangeQueue; snooze: Snooze; record(entry: Entry): void };
+export type PanelOptions = { extensionUri: vscode.Uri; queue: ChangeQueue; snooze: Snooze; overviews: Overviews; record(entry: Entry): void };
 
 /** A question being written for a change, or ready for when it is finished. */
 type Question = { id: string; abort: AbortController; check?: Check | null };
@@ -44,6 +48,7 @@ export class TypingPanel implements vscode.Disposable {
   private readonly comments = new CommentStore((prompt, signal) =>
     askClaude(prompt, { ...claudeProgram(), signal, timeoutMs: COMMENTS_TIMEOUT_MS }),
   );
+  private readonly briefer: Briefer;
   /** The change and level whose comments failed. Asked for again only when the user says so. */
   private failedComments: string | undefined;
   private shownId: string | undefined;
@@ -53,12 +58,20 @@ export class TypingPanel implements vscode.Disposable {
   /** The question on screen. The next change waits until it is answered, skipped or closed. */
   private asking: { id: string; check: Check; answered?: boolean } | undefined;
 
-  constructor({ extensionUri, queue, snooze, record }: PanelOptions) {
+  constructor({ extensionUri, queue, snooze, overviews, record }: PanelOptions) {
     this.extensionUri = extensionUri;
     this.queue = queue;
     this.snooze = snooze;
     this.record = record;
     this.highlighter = new HighlightClient(path.join(extensionUri.fsPath, 'dist', 'highlighter.cjs'));
+    this.briefer = new Briefer({
+      ask: (prompt, signal) => askClaude(prompt, { ...claudeProgram(), signal, timeoutMs: BRIEFING_TIMEOUT_MS }),
+      projectAt,
+      overviews,
+      onUpdate: (state) => {
+        if (!this.asking) this.send({ type: 'briefing', state });
+      },
+    });
     queue.onChange(() => this.refresh());
   }
 
@@ -80,6 +93,7 @@ export class TypingPanel implements vscode.Disposable {
 
   dispose(): void {
     this.comments.forget();
+    this.briefer.forget();
     this.question?.abort.abort();
     this.highlighter.dispose();
     this.panel?.dispose();
@@ -92,6 +106,7 @@ export class TypingPanel implements vscode.Disposable {
       this.shownId = id;
       this.explaining?.abort();
       this.comments.forget();
+      this.briefer.forget();
       if (id !== undefined || this.question?.id !== this.finished) this.dropQuestion();
       if (id) this.open(true); // Do not take the keyboard from whatever the user is typing in.
     }
@@ -115,16 +130,24 @@ export class TypingPanel implements vscode.Disposable {
     const change = this.queue.current();
     if (!change) return this.send({ type: 'empty', note: this.snooze.active() ? SNOOZED : undefined });
     if (this.progress?.id !== change.id) this.progress = { id: change.id, state: start() };
-    const { minAccuracy, comments, onMistake, tabCompletion } = preferences();
+    const { minAccuracy, comments, onMistake, tabCompletion, briefing } = preferences();
     this.send({
       type: 'show',
       change: { ...change, source: undefined, folder: undefined, requests: undefined },
       state: this.progress.state,
       waiting: this.queue.size() - 1,
-      preferences: { minAccuracy, comments, onMistake, tabCompletion },
+      preferences: { minAccuracy, comments, onMistake, tabCompletion, briefing },
     });
+    this.sendBriefing(change);
     void this.sendColors(change);
     void this.sendComments(change);
+  }
+
+  private sendBriefing(change: Change): void {
+    if (!preferences().briefing) return this.briefer.forget();
+    if (!this.panel || targets(change.lines, change.filled).length === 0) return;
+    const state = this.briefer.show(change);
+    if (state) this.send({ type: 'briefing', state });
   }
 
   /** For when the VS Code theme changes. */
@@ -272,6 +295,8 @@ export class TypingPanel implements vscode.Disposable {
       void this.save(savePreference('comments', message.level));
       return;
     }
+    if (message.type === 'openFile') return void openProjectFile(this.briefer.project(), message.path);
+    if (message.type === 'openOverview') return void vscode.commands.executeCommand('handtyped.overview', current?.folder);
     if (message.id !== current?.id) return; // About a change that has since gone.
     if (message.type === 'progress') {
       this.progress = { id: message.id, state: message.state };
@@ -282,6 +307,7 @@ export class TypingPanel implements vscode.Disposable {
       this.failedComments = undefined;
       void this.sendComments(current);
     }
+    else if (message.type === 'retryBriefing') this.briefer.retry(message.id);
     else if (message.type === 'reject') this.queue.reject(message.id, message.reason);
     else void this.explain(current, message);
   }
@@ -294,7 +320,7 @@ export class TypingPanel implements vscode.Disposable {
     });
     let answer: { text: string; error?: boolean };
     try {
-      const explanation = await askClaude(buildPrompt(change, line, text), {
+      const explanation = await askClaude(buildPrompt(change, line, text, this.briefer.about(change.id)), {
         ...claudeProgram(),
         signal,
         timeoutMs: EXPLAIN_TIMEOUT_MS,

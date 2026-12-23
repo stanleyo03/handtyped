@@ -23,7 +23,7 @@ const results = await Promise.all([
     platform: 'node', format: 'esm', target: 'node18',
   }),
   esbuild.build({
-    ...common, entryPoints: { webview: 'src/webview/main.ts', progress: 'src/webview/progress.ts' }, outdir: 'dist', format: 'iife', target: 'chrome128',
+    ...common, entryPoints: { webview: 'src/webview/main.ts', progress: 'src/webview/progress.ts', overview: 'src/webview/overview.ts' }, outdir: 'dist', format: 'iife', target: 'chrome128',
   }),
 ]);
 await copyFile('src/webview/style.css', 'dist/webview.css');
