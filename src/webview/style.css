@@ -65,7 +65,7 @@ select {
 #brief-facts { display: grid; grid-template-columns: max-content minmax(0, 80ch); gap: 2px 16px; max-height: 30vh; overflow: auto; margin: 6px 0 4px; }
 #brief-facts dt { color: var(--muted); }
 #brief-facts dd { margin: 0; overflow-wrap: anywhere; }
-button.file { padding: 0; text-align: left; overflow-wrap: anywhere; }
+button.quiet.file, button.quiet.file:hover { padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
 #briefing > button { flex: none; padding-block: 2px; }
 
 /* The code */

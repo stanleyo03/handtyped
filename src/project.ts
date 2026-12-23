@@ -7,6 +7,7 @@ import { contains } from './core/paths.ts';
 import { central, importsOf, isSecret, type Import, type Parsed, type User, usedBy } from './core/project.ts';
 
 const MAX_SEARCHED = 3000;
+/** Imports are nearly always at the top, so this much of a large file is enough. */
 const MAX_BYTES = 200_000;
 const SEARCH_MS = 2000;
 const BATCH = 50;
@@ -97,14 +98,25 @@ export class Project {
     return out;
   }
 
+  private async readStart(file: string): Promise<string | null> {
+    const full = path.join(this.root, file);
+    if (!(await fs.lstat(full)).isFile()) return null;
+    const handle = await fs.open(full);
+    try {
+      const { buffer, bytesRead } = await handle.read(Buffer.alloc(MAX_BYTES), 0, MAX_BYTES, 0);
+      return buffer.toString('utf8', 0, bytesRead);
+    } finally {
+      await handle.close();
+    }
+  }
+
   private async imports(file: string): Promise<Parsed | null> {
     try {
       const { size, mtimeMs } = await fs.lstat(path.join(this.root, file));
-      if (size > MAX_BYTES) return null;
       const stamp = `${size} ${mtimeMs}`;
       let known = this.parsed.get(file);
       if (known?.stamp !== stamp) {
-        const text = await this.read(file);
+        const text = size > MAX_BYTES ? await this.readStart(file) : await this.read(file);
         if (text === null) return null;
         known = { stamp, imports: importsOf(file, text) };
         this.parsed.set(file, known);

@@ -17,6 +17,8 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 ## Typing a change
 
 - Indentation, blank lines, comments, imports, boilerplate (such as the head of an HTML page) and special characters are filled in for you.
+- A **briefing** above the code says why the change is made, what the file is for and what uses it, so you can work in code you did not write. It opens in full the first time you meet a file. **Used by** comes from searching your code, so it can miss unusual imports. Claude writes the rest, which counts towards your usage.
+- **Project overview** (or **Handtyped: Show Project Overview**) opens a two-minute guide to the project: its main parts, how they work together and where to start reading. Claude writes it once, for projects with at least five code files. It is kept in VS Code's storage, not in your project.
 - Mistakes turn red and the cursor moves on. Backspace to fix them.
 - **Tab** finishes the word you have started typing, like autocomplete. What it fills in does not count towards your speed or accuracy.
 - Pasting is off. To reach the buttons from the keyboard, press Esc and then Tab.
@@ -43,6 +45,7 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 | `handtyped.onMistake` | `continue` | `continue` marks a wrong key red and moves on, `wait` holds the cursor until you press the right one |
 | `handtyped.theme` | `vscode` | Colours of the typing tab and the progress page |
 | `handtyped.syntaxHighlighting` | `true` | Colour code by its syntax |
+| `handtyped.briefing` | `true` | Explain what each change and its file are for, and write a project overview once |
 | `handtyped.quickCheck` | `true` | Ask one question after a change |
 | `handtyped.tabCompletion` | `true` | Tab finishes the word you are typing |
 | `handtyped.exclude` | `*.md`, `*.json`, `*.lock`, `*.yml`, `*.yaml`, `*.txt` | Files you do not have to type |
@@ -52,7 +55,17 @@ Enabling adds hooks to `.claude/settings.local.json`. That file holds a path fro
 ## Privacy
 
 - Handtyped has no telemetry. Your typing history stays on your computer.
-- Comments, quick checks and explanations send the change you are typing to Claude, through your own Claude Code login. Set `handtyped.comments` to `none` and `handtyped.quickCheck` to `false` to send nothing unless you press **Explain this**.
+- Handtyped asks Claude through your own Claude Code login. This is what it sends:
+
+  | For | Sent |
+  |---|---|
+  | Comments, quick checks and explanations | The change you are typing and the lines around it. Explanations also include what the briefing says |
+  | Briefings | The changed file, lines from up to five files that import it, your last three requests to Claude Code in that session, and the project overview |
+  | Project overview | The README, the names of your files, the project's manifest such as `package.json`, and the start of up to 12 central files |
+
+- Briefings and the overview leave out files that git ignores and files whose names suggest secrets, such as `.env`, keys and credentials. A secret written into ordinary code is not recognised.
+- Your requests to Claude Code are kept in memory only, until VS Code closes.
+- To send nothing unless you ask, set `handtyped.comments` to `none`, and `handtyped.quickCheck` and `handtyped.briefing` to `false`.
 - Claude Code reaches the extension through a small server that only your own computer can connect to.
 
 ## Limits

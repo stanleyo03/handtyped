@@ -87,9 +87,9 @@ test('new and changed files are noticed after a refresh', async (t) => {
   assert.deepEqual((await project.usedBy('b.ts')).map((u) => u.path), ['a.ts', 'c.ts']);
 });
 
-test('large projects are searched nearest first, within limits', async (t) => {
+test('large projects are searched nearest first, and large files from the top', async (t) => {
   const files = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`far/f${i}.ts`, "import '../near/b';"]));
-  const root = repo(t, { ...files, 'near/a.ts': "import './b';", 'near/b.ts': '', 'near/big.ts': `import './b';${' '.repeat(300_000)}` });
+  const root = repo(t, { ...files, 'near/a.ts': "import './b';", 'near/b.ts': '', 'near/big.ts': `import './b';${' '.repeat(300_000)}import './a';` });
   const project = new Project(root, async () => [], 3);
-  assert.deepEqual((await project.usedBy('near/b.ts')).map((u) => u.path), ['near/a.ts']);
+  assert.deepEqual((await project.usedBy('near/b.ts')).map((u) => u.path), ['near/a.ts', 'near/big.ts']);
 });

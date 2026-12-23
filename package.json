@@ -2,7 +2,7 @@
   "name": "handtyped",
   "displayName": "Handtyped",
   "description": "Type the code your AI agent proposes before it lands, and learn it as you go.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "repository": {
